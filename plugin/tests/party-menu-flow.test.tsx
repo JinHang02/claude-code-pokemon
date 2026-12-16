@@ -421,15 +421,34 @@ test('a click on the Pokémon whose menu is open leaves the menu as it is', KIT,
   expect(await menuText(band)).toContain('SUMMARY EEVEE')
 })
 
-test('the open menu closes with not found once this window learns another released its Pokémon', KIT, async ($, on) => {
+test(
+  'the open menu closes, naming who left, once this window learns another released its Pokémon',
+  KIT,
+  async ($, on) => {
+    on('turn.complete', async () => ({ text: '' }))
+    const { w, band } = await setUp($ as never, on as never, pair())
+    await clickOn(band, EEVEE[0], w.clock)
+    const s = w.saveNow()
+    w.store.set('save', { ...s, party: s.party.slice(0, 1) })
+    // An answer earns XP: the write reads the other window's save.
+    await $.turn.complete({ reason: 'answer', answer: 'ok', durationMs: 1, turnId: 'm1' } as never)
+    await w.clock.advance(100)
+    await band.redraw()
+    expect(await isMenuOpen(band)).toBe(false)
+    expect(w.toasts).toContain('Eevee left the party, so the menu closed.')
+  },
+)
+
+test('a slash command sent closes the menu, its own answer the only word on it', KIT, async ($, on) => {
   const { w, band } = await setUp($ as never, on as never, pair())
   await clickOn(band, EEVEE[0], w.clock)
-  const s = w.saveNow()
-  w.store.set('save', { ...s, party: s.party.slice(0, 1) })
-  await cmd($ as never, 'pokemon', 'party')
+  expect(await cmd($ as never, 'pokemon', 'party')).toContain('Eevee')
+  expect(await isMenuOpen(band)).toBe(false)
+  await clickOn(band, EEVEE[0], w.clock)
+  expect(await cmd($ as never, 'pokemon', 'deposit eevee')).toContain('went into the PC box')
   await band.redraw()
   expect(await isMenuOpen(band)).toBe(false)
-  expect(w.toasts).toContain('No Pokémon with that id in your party.')
+  expect(w.toasts.filter(t => /left the party|No Pokémon/.test(t))).toEqual([])
 })
 
 test('a Pokémon another window released answers not found, and the menu closes', KIT, async ($, on) => {

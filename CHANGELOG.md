@@ -14,7 +14,8 @@ This file is the source of truth for what the plugin does. Every feature, fix an
   (`◂ 1/3 ▸`), and the SWAP list filters as you type.
 - Mouse first: click the panel once to give it the keys, then `↑` `↓`, `Enter`, `x` (back, then close) and `<` `>`
   (pages). In NICKNAME and the SWAP filter every letter types, and `Backspace` on an empty field goes back. `Esc`
-  returns the keys to the prompt. The menu closes on `x`, a click on empty band, 60 seconds idle or the next prompt.
+  returns the keys to the prompt. The menu closes on `x`, a click on empty band, 60 seconds idle or the next prompt or
+  slash command.
 - While a wild Pokémon is out, clicks throw a ball as before and no menu opens.
 - `/pokemon nickname <pokémon> [name]` names one of yours; no name clears it. 12 characters at most, letters, digits,
   `'` `-` `.`, no spaces, at least one letter; never a species, an item, a word `/pokemon` reads, or a name another of

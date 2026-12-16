@@ -329,6 +329,8 @@ let bandEventAt = -Infinity
 let isFullscreen = false
 // The party menu open on one of the party (party-menu.ts).
 let menu: Menu | null = null
+// The open menu's Pokémon by name, as last seen: the menu says who left when it leaves the party under it.
+let menuName = ''
 // How much of the menu client's text has gone to the prompt since typing closed the menu: keys that reach the client
 // before it is gone follow.
 let menuPassed = 0
@@ -3104,6 +3106,7 @@ async function clickBand($: EngineInterface, click: Click) {
   // Its own menu stays as it is, whatever screen it shows.
   if (menu?.id === m.id) return
   menu = openMenu(m.id, await readClock($))
+  menuName = callOf(m)
   menuPassed = 0
   status = pet(status, at.party)
   $.ui.invalidate('ui.render')
@@ -3658,6 +3661,13 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // A slash command is sent without prompt.submit: it closes the menu too, before it runs (so before the hooks
+  // below, which answer without passing it on).
+  on('command.run', async ($, e, next) => {
+    closeMenu($)
+    return next(e)
+  })
+
   on('command.run', { command: 'pokemon-play' }, async ($, e) => ({
     text: await promptly($, `/pokemon-play ${e.args}`.trim(), async () => {
       try {
@@ -3889,10 +3899,11 @@ export const register: Register = on => {
     const edges = isFullscreen && fits + 2 <= e.props.maxRows ? 2 : 0
     // A menu open on the band, and the rows its panel wants: a short band grows for it, as for the starter dialog.
     const member = menu && menuOf(menu)
+    if (member) menuName = callOf(member)
     // Gone from the party (another window released or boxed it, and this one has caught up): it closes, saying so.
     if (menu && !member) {
       closeMenu($)
-      $.ui.toast('No Pokémon with that id in your party.')
+      $.ui.toast(`${menuName} left the party, so the menu closed.`)
     }
     const opened = member && isFullscreen && !isVisited() ? member : null
     const data = opened && menuData(opened)
