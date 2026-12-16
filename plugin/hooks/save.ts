@@ -610,11 +610,19 @@ function wayText(w: Way, m: Member): string {
   if (w.kind === 'friendship') {
     const ms = m.togetherMs ?? 0
     const left = FRIENDSHIP_MS - ms
-    const pct = Math.min(100, Math.floor((ms / FRIENDSHIP_MS) * 100))
-    return `with friendship${when} (♥ ${pct}%${left > 0 ? `, ${formatSpan(left + 59_999)} to go` : ''})`
+    return `with friendship${when} (♥ ${friendship(ms)}%${left > 0 ? `, ${formatSpan(left + 59_999)} to go` : ''})`
   }
   return ''
 }
+
+// "120 xp to Lv 6", or "max level".
+export function xpToNext(xp: number): string {
+  const lv = level(xp)
+  return lv < MAX_LEVEL ? `${xpForLevel(lv + 1) - xp} xp to Lv ${lv + 1}` : 'max level'
+}
+
+// Friendship as a percentage of the time together it takes, `ms` the time so far.
+export const friendship = (ms: number) => Math.min(100, Math.floor((ms / FRIENDSHIP_MS) * 100))
 
 // How a member evolves next: "evolves at Lv 36", "evolves with a Thunder Stone", "final form".
 export function evolvesText(m: Member): string {
@@ -634,7 +642,7 @@ function memberColumns(m: Member, isReady = false): string[] {
   return [
     `${nameOf(m)}${m.nickname ? ` (${displayName(m.species, m.form)})` : ''}${m.isCaught ? ' ◓' : ''}`,
     `Lv ${lv}`,
-    lv < MAX_LEVEL ? `(${xpForLevel(lv + 1) - m.xp} xp to Lv ${lv + 1})` : '(max level)',
+    `(${xpToNext(m.xp)})`,
     m.togetherMs
       ? `· together ${formatSpan(m.togetherMs)}${m.workMs ? ` (${formatSpan(m.workMs)} from work)` : ''}`
       : '',

@@ -1,6 +1,7 @@
 // The band dialog's client module: KEYS, and Dialog (the default export).
 import type { ClientModule } from 'claude-code'
 
+import { bandClick } from './aim'
 import type { DialogAct, DialogHit, DialogProps } from './dialogs'
 import type { MenuAct } from './party-menu'
 import { isShifted, typedBy } from './typing'
@@ -44,7 +45,7 @@ const Dialog: ClientModule<Props, State> = (p, s) => {
       const top = p.top ?? 0
       const b = p.box
       if (b && e.x >= b.x0 && e.x < b.x1 && e.y + top >= b.y0 && e.y + top < b.y1) return
-      s.post(e.fine ? { x: e.x, y: e.y + top, fine: { x: e.fine.x, y: e.fine.y + top } } : { x: e.x, y: e.y + top })
+      s.post(bandClick(e, top))
     }
   })
   s.onKey(e => {

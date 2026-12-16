@@ -211,7 +211,6 @@ test('on the shortest band with strips every screen of the menu opens, within th
   expect(closed).toBeLessThanOrEqual(11)
   for (const screen of ['SUMMARY', 'ITEM', 'EVOLVE', 'SWAP W/ PC', 'NICKNAME', 'MOVE TO PC', 'RELEASE']) {
     await clickOn(band, EEVEE[0], w.clock)
-    if (!(await menuText(band)).includes(screen)) continue
     await choose(band, screen)
     expect([screen, await isMenuOpen(band)]).toEqual([screen, true])
     expect(await height()).toBeLessThanOrEqual(11)
@@ -226,16 +225,11 @@ const twins = (extra: Partial<Save> = {}, a: Partial<Member> = {}) => {
   const [e1, e2] = [member('eevee', a), member('eevee', a)]
   return { e1, e2, saved: { ...emptySave(), party: [member('pikachu'), e1, e2], ...extra } as Save }
 }
-// Opens the menu on one of the green twins, and says which one it was by what the action changed.
-async function menuOnTwin(band: Band, w: { clock: { advance: (ms: number) => Promise<void> } }) {
-  await clickOn(band, EEVEE[0], w.clock)
-  expect(await isMenuOpen(band)).toBe(true)
-}
 const eevees = (w: { saveNow: () => Save }) => w.saveNow().party.filter(m => m.species === 'eevee')
 
 test('MOVE TO PC and RELEASE answer as /pokemon deposit and release do', SLOW, async ($, on) => {
   const { w, band } = await setUp($ as never, on as never, twins().saved)
-  await menuOnTwin(band, w)
+  await clickOn(band, EEVEE[0], w.clock)
   await choose(band, 'MOVE TO PC')
   await choose(band, 'YES, MOVE IT')
   expect(eevees(w)).toHaveLength(1)
@@ -244,7 +238,7 @@ test('MOVE TO PC and RELEASE answer as /pokemon deposit and release do', SLOW, a
   expect(viaMenu).toBe(await cmd($, 'pokemon', `deposit id ${eevees(w)[0]?.id}`))
   expect(viaMenu).toBe('Eevee (Lv 1) went into the PC box.')
   for (const m of w.saveNow().box ?? []) await cmd($, 'pokemon', `add id ${m.id}`)
-  await menuOnTwin(band, w)
+  await clickOn(band, EEVEE[0], w.clock)
   await choose(band, 'RELEASE')
   await choose(band, 'YES')
   expect(eevees(w)).toHaveLength(1)
@@ -268,7 +262,7 @@ test('ITEM gives a stone that evolves it, refuses one it cannot use, and takes w
   const { w, band } = await setUp($ as never, on as never, saved)
   for (let i = 0; i < 40 && !eevees(w).every(m => m.next); i++) await w.clock.advance(250)
   // Fire first: refused, and it stays in the Bag.
-  await menuOnTwin(band, w)
+  await clickOn(band, EEVEE[0], w.clock)
   await choose(band, 'ITEM')
   await choose(band, 'Fire Stone')
   const refused = last(w.toasts)
@@ -277,16 +271,16 @@ test('ITEM gives a stone that evolves it, refuses one it cannot use, and takes w
   const twin = w.saveNow().party[2]
   expect(await cmd($, 'pokemon', `give fire-stone id ${twin?.id}`)).toBe(refused)
   // A hold item, then TAKE it back.
-  await menuOnTwin(band, w)
+  await clickOn(band, EEVEE[0], w.clock)
   await choose(band, 'ITEM')
   await choose(band, 'Soothe Bell')
   expect(last(w.toasts)).toBe('Eevee is now holding a Soothe Bell.')
-  await menuOnTwin(band, w)
+  await clickOn(band, EEVEE[0], w.clock)
   await choose(band, 'ITEM')
   await choose(band, 'TAKE Soothe Bell')
   expect(last(w.toasts)).toBe("Eevee's Soothe Bell went back to your Bag.")
   // A Water Stone evolves it, as the command does.
-  await menuOnTwin(band, w)
+  await clickOn(band, EEVEE[0], w.clock)
   await choose(band, 'ITEM')
   expect(await menuText(band)).toContain('→ Vaporeon')
   await choose(band, 'Water Stone')
@@ -370,6 +364,26 @@ test('PET makes it happy and writes nothing', KIT, async ($, on) => {
   expect(last(w.toasts)).toBe('Eevee looks happy!')
   expect(JSON.stringify(w.saveNow())).toBe(before)
   expect(await isMenuOpen(band)).toBe(false)
+})
+
+test('a click on the Pokémon whose menu is open leaves the menu as it is', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, { ...emptySave(), party: [member('eevee')] })
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'SUMMARY')
+  const at = find((await rowsOf(band, 'menu')).lines, EEVEE[0])
+  await band.pointer({ type: 'down', x: at?.x ?? 0, y: at?.y ?? 0, button: 'left', in: 'menu' })
+  expect(await menuText(band)).toContain('SUMMARY EEVEE')
+})
+
+test('the open menu closes with not found once this window learns another released its Pokémon', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  await clickOn(band, EEVEE[0], w.clock)
+  const s = w.saveNow()
+  w.store.set('save', { ...s, party: s.party.slice(0, 1) })
+  await cmd($ as never, 'pokemon', 'party')
+  await band.redraw()
+  expect(await isMenuOpen(band)).toBe(false)
+  expect(w.toasts).toContain('No Pokémon with that id in your party.')
 })
 
 test('a Pokémon another window released answers not found, and the menu closes', KIT, async ($, on) => {

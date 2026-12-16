@@ -5,16 +5,7 @@ import type { Mon } from '../types'
 import { ballOverlays, clickPixels, DEFAULT_RATE, readClick, restSpot, startThrow, stepThrow, wildLook } from './catch'
 import type { Click, Throw, ThrowEvent } from './catch'
 import { drawWild } from './encounter'
-import {
-  chooseStage,
-  dueStages,
-  evolvedForm,
-  FRIENDSHIP_MS,
-  genderOf,
-  nextStages,
-  pokeapiForm,
-  timeMatches,
-} from './evolution'
+import { chooseStage, dueStages, evolvedForm, genderOf, nextStages, pokeapiForm, timeMatches } from './evolution'
 import type { ChainLink, Gender, Stage } from './evolution'
 import { ALL_HELP, COMMANDS, POKEMON_HELP, suggest } from './commands'
 import { formatDexEntry, readDexQuery } from './dex-entry'
@@ -77,6 +68,7 @@ import {
   formatMoney,
   formatParty,
   formatSpan,
+  friendship,
   earnInto,
   evolvesText,
   extraMoney,
@@ -118,6 +110,7 @@ import {
   styleOf,
   XP,
   xpForLevel,
+  xpToNext,
 } from './save'
 import type { Evolution, Ledger, Member, Save, Size, Together } from './save'
 import { EVOLUTION_STYLES, isEvolutionStyle } from './evolution-style'
@@ -334,9 +327,8 @@ const isWildAimable = () =>
 // (only there does a pointer reach it).
 let bandEventAt = -Infinity
 let isFullscreen = false
-// The party menu open on one of the party (party-menu.ts), and that member as last seen, to name it should it go.
+// The party menu open on one of the party (party-menu.ts).
 let menu: Menu | null = null
-let menuMember: Member | null = null
 // Text while a wild Pokémon can be aimed at, or while the pointer is over the fullscreen band (or a menu is open on
 // it) with no visitor out.
 const canAim = () =>
@@ -3106,8 +3098,9 @@ async function clickBand($: EngineInterface, click: Click) {
   const at = ys.map(y => paintedBy(x, y)).find(p => typeof p === 'object' && p !== null)
   const m = at && save.party.find(p => p.id === fitted?.keys[at.party])
   if (!at || !m) return closeMenu($)
+  // Its own menu stays as it is, whatever screen it shows.
+  if (menu?.id === m.id) return
   menu = openMenu(m.id, await readClock($))
-  menuMember = m
   status = pet(status, at.party)
   $.ui.invalidate('ui.render')
 }
@@ -3120,8 +3113,8 @@ function closeMenu($: EngineInterface) {
   $.ui.invalidate('ui.render')
 }
 
-// The menu's member as the band shows it now, or as last seen when it has left the party (another window).
-const menuOf = (m: Menu) => view().party.find(p => p.id === m.id) ?? menuMember
+// The menu's member as the band shows it now.
+const menuOf = (m: Menu) => view().party.find(p => p.id === m.id)
 
 // What the menu shows of `m`: every choice's data, read from the save as it stands (party-menu.ts).
 function menuData(m: Member): MenuData {
@@ -3147,8 +3140,8 @@ function menuData(m: Member): MenuData {
     canEvolve: Boolean(m.next?.some(st => st.way.kind !== 'shed')),
     isStopped: m.heldItem === 'everstone',
     summary: [
-      `Lv ${lv} ${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)} ${lv < MAX_LEVEL ? `${next - m.xp} xp to Lv ${lv + 1}` : 'max level'}`,
-      `Together ${formatSpan(m.togetherMs ?? 0)} · friendship ${Math.min(100, Math.floor(((m.togetherMs ?? 0) / FRIENDSHIP_MS) * 100))}%`,
+      `Lv ${lv} ${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)} ${xpToNext(m.xp)}`,
+      `Together ${formatSpan(m.togetherMs ?? 0)} · friendship ${friendship(m.togetherMs ?? 0)}%`,
       `Holds ${m.heldItem ? withArticle(itemName(m.heldItem)) : 'nothing'}`,
       evolves === 'everstone'
         ? "Won't evolve while it holds the everstone"
@@ -3874,12 +3867,18 @@ export const register: Register = on => {
     // screen fill those rows too, so the prompt stays put as they come and go.
     const edges = isFullscreen && fits + 2 <= e.props.maxRows ? 2 : 0
     // A menu open on the band, and the rows its panel wants: a short band grows for it, as for the starter dialog.
-    const opened = menu && isFullscreen && !isVisited() ? menuOf(menu) : null
+    const member = menu && menuOf(menu)
+    // Gone from the party (another window released or boxed it, and this one has caught up): it closes, saying so.
+    if (menu && !member) {
+      closeMenu($)
+      $.ui.toast('No Pokémon with that id in your party.')
+    }
+    const opened = member && isFullscreen && !isVisited() ? member : null
     const data = opened && menuData(opened)
     const room = Math.min(e.props.maxRows, STARTER_ROWS) - edges
     const shown = menu && data ? { menu, data, rows: menuHeight(menu, data, total, room) } : null
     // Out of fullscreen there is no menu: it closes rather than hold its Pokémon still out of sight.
-    if (!shown) menu = null
+    if (!shown) closeMenu($)
     // A screen keeps the band's height while it plays, however the party changes under it.
     const rows =
       voyage && !voyage.isShort
@@ -3945,7 +3944,7 @@ export const register: Register = on => {
     const scene = <Raster key="scene" columns={total} rows={rows} cells={cells} />
     // The menu's panel over the text band, beside its Pokémon; a band that can't hold it closes it.
     const panel = isAiming && shown ? menuView(shown.menu, shown.data, textRows(img), anchorOf(shown.menu.id)) : null
-    if (shown && !panel) menu = null
+    if (shown && !panel) closeMenu($)
     // The click layer is the whole picture, the button's corner included: anything narrower leaves that corner blank,
     // and a click there is a throw like any other.
     const layer = panel
