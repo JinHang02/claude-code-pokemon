@@ -155,17 +155,26 @@ finally:
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     if pid:
         try:
-            os.killpg(pid, signal.SIGKILL)  # the pty child leads its own session: catches children the ps walk misses
-        except ProcessLookupError:
-            pass
-        for p in reversed(tree(pid)[1]):
+            doomed = tree(pid)[1]  # before the group dies: a detached helper is reparented to init afterwards
+        except Exception:
+            doomed = [pid]
+        kills = [lambda: os.killpg(pid, signal.SIGKILL)] + [lambda p=p: os.kill(p, signal.SIGKILL) for p in doomed]
+        for kill in kills:  # the pty child leads its own session; nothing here may stop the restore
             try:
-                os.kill(p, signal.SIGKILL)
-            except ProcessLookupError:
+                kill()
+            except OSError:
                 pass
-        os.close(fd)
-        os.waitpid(pid, os.WNOHANG)
-        time.sleep(0.5)
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        for _ in range(60):  # reap the child, but never wait for it forever
+            try:
+                if os.waitpid(pid, os.WNOHANG)[0]:
+                    break
+            except ChildProcessError:
+                break
+            time.sleep(0.05)
     print(f'store restored: sha256 {restore(store)} (original {original})')
 
 if not samples:
