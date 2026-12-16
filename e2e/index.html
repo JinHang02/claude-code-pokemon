@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>band</title>
+<link rel="icon" href="data:," />
+<link rel="stylesheet" href="/xterm.css" />
+<body style="margin: 0; background: #000">
+  <div id="t"></div>
+  <script src="/xterm.js"></script>
+  <script>
+    const q = new URLSearchParams(location.search)
+    const term = new Terminal({ cols: +q.get('cols') || 140, rows: +q.get('rows') || 45 })
+    window.term = term
+    term.open(document.getElementById('t'))
+    const post = d => fetch('/in', { method: 'POST', body: d }).catch(e => console.error(e))
+    term.onData(post) // typed keys, mouse reports, and xterm's answers to the app's queries
+    const es = new EventSource('/out')
+    es.onmessage = e => term.write(Uint8Array.from(atob(e.data), c => c.charCodeAt(0)))
+    es.addEventListener('end', () => es.close())
+  </script>
+</body>

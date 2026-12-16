@@ -25,6 +25,8 @@ npx prettier@3.9.9 --check .    # formatting (use --write to fix)
 python3 scripts/measure-cpu.py <label>   # CPU of the band over 60 s, if you changed what it draws
 ```
 
+To click the real band from a browser test (Playwright), see [`e2e/README.md`](e2e/README.md).
+
 To type-check, load the plugin once with `claude --plugin-dir plugin` (Claude Code then writes its type definitions into `plugin/.claude-plugin/types/` and a `plugin/tsconfig.json`), then run:
 
 ```bash

@@ -1,0 +1,8 @@
+{
+  "name": "pokemon-e2e",
+  "private": true,
+  "description": "Dev-only: the band in a browser terminal, so Playwright can click it. Never shipped; plugin/ does not include it.",
+  "devDependencies": {
+    "@xterm/xterm": "6.0.0"
+  }
+}
