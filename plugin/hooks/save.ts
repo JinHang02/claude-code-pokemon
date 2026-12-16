@@ -571,9 +571,10 @@ const signOf = (m: Member) =>
   /[♀♂]$/.test(speciesName(m.species)) ? '' : m.gender === 'female' ? ' ♀' : m.gender === 'male' ? ' ♂' : ''
 
 // A member as its line in a numbered list names it, so an answer says which one went: "✨ Eevee ♂".
-// Its nickname, when it has one, stands for the species.
-export const nameOf = (m: Member) =>
-  `${m.isShiny ? '✨ ' : ''}${m.nickname ?? displayName(m.species, m.form)}${signOf(m)}`
+// What a message calls this one: its nickname, else its species (and form).
+export const callOf = (m: Member) => m.nickname ?? displayName(m.species, m.form)
+
+export const nameOf = (m: Member) => `${m.isShiny ? '✨ ' : ''}${callOf(m)}${signOf(m)}`
 
 // The Pokédex bar's cells: caught, seen but not caught, not seen yet. The terminal draws the caught ones green over
 // the seen ones (see register.tsx), so where colour can't show, the text tells them apart itself.

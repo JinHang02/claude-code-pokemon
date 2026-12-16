@@ -1,10 +1,19 @@
 // A nickname: its rules, where it shows, and how commands find it.
 import { expect, test } from 'claude-code/testing'
 
+import { isNicknamed } from '../hooks/members'
+import { nicknameError } from '../hooks/nickname'
 import { setNickname, swapMember } from '../hooks/register'
 import { emptySave, xpForLevel } from '../hooks/save'
 import type { Save } from '../hooks/save'
 import { answerTools, begin, cmd, engineOver, KIT, member } from './world'
+
+test('with the species list not loaded, a nickname is refused until it is', KIT, async () => {
+  const store = new Map<string, unknown>()
+  expect(await setNickname(engineOver(store), 'x', 'Bolt')).toBe(
+    'Pokémon names are still loading. Try again in a moment.',
+  )
+})
 
 test(
   'a nickname shows in /pokemon party as Sparky (Pikachu) and survives evolving, deposit and swap',
@@ -20,7 +29,7 @@ test(
       box: [boxed],
     } as Save)
     expect(await cmd($, 'pokemon', 'party')).toContain('Sparky (Charmander)')
-    expect(await cmd($, 'pokemon', 'evolve sparky')).toBe('Charmander evolved into Charmeleon!')
+    expect(await cmd($, 'pokemon', 'evolve sparky')).toBe('Sparky evolved into Charmeleon!')
     expect(await cmd($, 'pokemon', 'party')).toContain('Sparky (Charmeleon)')
     expect(await cmd($, 'pokemon', 'deposit sparky')).toBe('Sparky (Lv 16) went into the PC box.')
     expect(await cmd($, 'pokemon', 'box')).toContain('Sparky (Charmeleon)')
@@ -44,7 +53,7 @@ test('/pokemon nickname sets, refuses with a reason, and clears', KIT, async ($,
   const w = await begin($, on, { ...emptySave(), party: [a, b] } as Save)
   const nick = (args: string) => cmd($, 'pokemon', `nickname ${args}`)
   expect(await nick('eevee Abcdefghijklm')).toBe('A nickname is at most 12 characters.')
-  expect(await setNickname(engineOver(w.store), a.id, 'a b')).toContain('no spaces')
+  expect(nicknameError(w.saveNow(), a, 'a b', [])).toContain('no spaces')
   expect(await nick('eevee pikachu')).toBe('"pikachu" is a species name.')
   expect(await nick('eevee box')).toBe('"box" is a word /pokemon reads itself.')
   expect(await nick('eevee id')).toBe('"id" is a word /pokemon reads itself.')
@@ -61,4 +70,15 @@ test('an old save with no nicknames loads and reads unchanged', KIT, async ($, o
   expect(await cmd($, 'pokemon', 'party')).toContain('Pikachu')
   expect(await cmd($, 'pokemon', 'party')).not.toContain('(Pikachu)')
   expect(w.saveNow().party[0]).not.toHaveProperty('nickname')
+})
+
+test('a nickname needs a letter, and cannot spell another name once punctuation is dropped', KIT, async ($, on) => {
+  const [a, b] = [member('eevee'), member('pikachu')]
+  const w = await begin($, on, { ...emptySave(), party: [a, b] } as Save)
+  const nick = (who: string, name: string) => cmd($, 'pokemon', `nickname ${who} ${name}`)
+  for (const bad of ['.', "'", '-', '2', 'Rare-Candy'])
+    expect(nicknameError(w.saveNow(), a, bad, ['eevee'])).toMatch(/needs a letter|item name/)
+  expect(await nick('eevee', 'A.B')).toBe('Eevee is now called A.B.')
+  expect(await nick('pikachu', 'AB')).toBe('Another of your Pokémon is already called AB.')
+  expect(isNicknamed({ ...a, nickname: '.' }, [])).toBe(false)
 })

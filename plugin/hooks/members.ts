@@ -29,7 +29,7 @@ const wordsOf = (query: string) => slug(query).split('-').filter(Boolean)
 
 // Whether `m`'s nickname is what the words `named` spell.
 export const isNicknamed = (m: Member, named: string[]) =>
-  Boolean(m.nickname) && wordsOf(m.nickname ?? '').join(' ') === named.join(' ')
+  named.length > 0 && Boolean(m.nickname) && wordsOf(m.nickname ?? '').join(' ') === named.join(' ')
 
 // What a menu types to name one member exactly: ids are lowercase base36, so they survive `wordsOf` whole.
 export const memberQuery = (m: Member) => `id ${m.id}`

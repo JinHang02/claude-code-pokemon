@@ -81,6 +81,7 @@ import {
   MAX_LEVEL,
   MAX_PARTY,
   MONEY_PER_XP,
+  callOf,
   nameOf,
   newId,
   putInBag,
@@ -945,20 +946,28 @@ async function leadOwned($: EngineInterface, query: string): Promise<string | nu
 
 // The menu's rename: `name` is the nickname of the member with `id`, or none when empty.
 export async function setNickname($: EngineInterface, id: string, name: string): Promise<string> {
+  // The species names are what a nickname is checked against: without them, nothing is let through.
+  const names = await loadSpecies($).catch(() => null)
+  if (!names) return 'Pokémon names are still loading. Try again in a moment.'
   await sync($)
   let text = ''
   await mutate($, s => {
     const kind = s.party.some(m => m.id === id) ? 'party' : 'box'
     const m = s[kind]?.find(x => x.id === id)
-    text = m
-      ? (nicknameError(
-          s,
-          m,
-          name,
-          (species ?? []).map(n => n.name),
-        ) ?? '')
-      : 'That Pokémon is no longer there.'
-    if (!m || text) return s
+    if (!m) {
+      text = 'That Pokémon is no longer there.'
+      return s
+    }
+    const error = nicknameError(
+      s,
+      m,
+      name,
+      names.map(n => n.name),
+    )
+    if (error) {
+      text = error
+      return s
+    }
     const label = displayName(m.species, m.form)
     text = name ? `${label} is now called ${name}.` : `${label} has no nickname now.`
     const { nickname: _, ...rest } = m
@@ -1122,7 +1131,7 @@ async function giveItem($: EngineInterface, args: string): Promise<string> {
     if (answer && rest.length === 1 && /^\d+$/.test(rest[0] ?? '')) return answer
     const into = slug(rest.filter(w => !/^(into|to)$/i.test(w)).join(' '))
     // It checks the Bag before anything plays, and takes the item in the same write as the evolution.
-    const name = displayName(spot.member.species, spot.member.form)
+    const name = callOf(spot.member)
     return answerSoon(
       $,
       evolveMember($, spot.member.id, false, item.id, undefined, into ? { into, as } : undefined),
@@ -1144,7 +1153,7 @@ async function holdItem($: EngineInterface, query: string, item: Item, command: 
     const at = spot.at
     const m = s.party[at]
     if (!m) return s
-    const name = displayName(m.species, m.form)
+    const name = callOf(m)
     const isFree = item.id === 'everstone'
     if (!isFree && !s.bag?.[item.id]) {
       text = noItem(item.name)
@@ -1197,7 +1206,7 @@ async function takeItem($: EngineInterface, query: string, places: Place[] = ['p
     const isInBox = spot.place === 'box'
     const m = isInBox ? s.box?.[at] : s.party[at]
     if (!m) return s
-    const name = displayName(m.species, m.form)
+    const name = callOf(m)
     const { heldItem, ...rest } = m
     if (!heldItem) {
       text = `${name} isn't holding anything.`
@@ -1248,7 +1257,7 @@ async function feedCandy($: EngineInterface, query: string, item: Item): Promise
     const at = spot.at
     const m = s.party[at]
     if (!m) return s
-    const name = displayName(m.species, m.form)
+    const name = callOf(m)
     if (!s.bag?.[item.id]) {
       text = noItem(item.name)
       return s
@@ -1602,7 +1611,7 @@ async function evolveByName($: EngineInterface, query: string): Promise<string> 
           into: slug(rest.join(' ')),
           as: firstWords(n),
         }),
-        `Evolving ${displayName(spot.member.species, spot.member.form)}: what it comes to shows ${whenShown()}.`,
+        `Evolving ${callOf(spot.member)}: what it comes to shows ${whenShown()}.`,
       )
     // Words that name one of yours without the level asked: no one of them is at it, which says more than the longer
     // name's answer (`eevee lv 50 espeon`).
@@ -1746,7 +1755,7 @@ async function announceReady($: EngineInterface) {
       : s
   })
   for (const { m, as } of told)
-    $.ui.toast(`${displayName(m.species, m.form)} is ready to evolve! /pokemon evolve ${as}`, { timeoutMs: 6000 })
+    $.ui.toast(`${callOf(m)} is ready to evolve! /pokemon evolve ${as}`, { timeoutMs: 6000 })
 }
 
 // The words that name `m` in the party for /pokemon evolve: its spelling, with its number among twins
@@ -1828,7 +1837,7 @@ const whenShown = () => (isEvolutionAhead() ? 'after the one on screen' : 'in a 
 // Why `m` isn't there to evolve: it evolved in another session, or it left the party (released or put in the PC box,
 // here while it waited its turn or in another session). An item given for it stays in the Bag.
 function goneText(s: Save, m: Member, given?: string) {
-  const name = displayName(m.species, m.form)
+  const name = callOf(m)
   return s.party.some(p => p.id === m.id)
     ? `${name} already evolved.`
     : `${name} is no longer in your party.${given ? ` Your ${itemName(given)} is still in your Bag.` : ''}`
@@ -1870,7 +1879,7 @@ async function evolveNow(
   // stands, and this one doesn't take it a stage further. An item tries the new form, which says if it can't use it.
   if (ask && asked && (member.species !== asked.species || member.form !== asked.form))
     return { text: goneText(save, asked, given) }
-  const name = displayName(member.species, member.form)
+  const name = callOf(member)
   const gone = (s: Save) => goneText(s, member, given)
   const isAsked = ask !== undefined
   const into = ask?.into

@@ -1,5 +1,7 @@
 // A Pokémon's nickname: what the rules allow, and why one is refused.
 import { POKEMON } from './commands'
+import { itemById } from './items'
+import { slug } from './lookup'
 import type { Member, Save } from './save'
 
 export const NICK_MAX = 12
@@ -14,9 +16,13 @@ export function nicknameError(s: Save, target: Member, name: string, species: st
   if (!name) return null
   if (name.length > NICK_MAX) return `A nickname is at most ${NICK_MAX} characters.`
   if (!/^[A-Za-z0-9'.-]+$/.test(name)) return "A nickname uses letters, digits, ' - and . only, with no spaces."
+  if (!/[A-Za-z]/.test(name)) return 'A nickname needs a letter.'
   const key = name.toLowerCase()
   if (SUBCOMMANDS.has(key) || /^(?:lv|level)\.?\d*$/.test(key)) return `"${name}" is a word /pokemon reads itself.`
+  if (itemById(slug(name))) return `"${name}" is an item name.`
   if (species.some(n => plain(n) === plain(name))) return `"${name}" is a species name.`
-  const taken = [...s.party, ...(s.box ?? [])].some(m => m.id !== target.id && m.nickname?.toLowerCase() === key)
+  const taken = [...s.party, ...(s.box ?? [])].some(
+    m => m.id !== target.id && m.nickname && plain(m.nickname) === plain(name),
+  )
   return taken ? `Another of your Pokémon is already called ${name}.` : null
 }
