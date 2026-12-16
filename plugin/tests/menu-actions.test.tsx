@@ -73,13 +73,13 @@ test('an id that is gone says so', KIT, async ($, on) => {
 test('swap keeps the slot, lead included, even with a full box', KIT, async ($, on) => {
   const [lead, other, boxed] = [member('pikachu'), member('eevee'), member('mew')]
   const full = Array.from({ length: MAX_BOX - 1 }, () => member('rattata'))
-  const w = await begin($, on, { ...emptySave(), party: [lead, other], box: [boxed, ...full.slice(1)] } as Save)
+  const w = await begin($, on, { ...emptySave(), party: [lead, other], box: [boxed, ...full] } as Save)
   expect(await swapMember(engineOver(w.store), lead.id, boxed.id)).toBe(
     'Pikachu went to the PC box, and Mew joined the party!',
   )
   expect(w.saveNow().party.map(m => m.id)).toEqual([boxed.id, other.id])
   expect(w.saveNow().box?.map(m => m.id)).toContain(lead.id)
-  expect(w.saveNow().box).toHaveLength(MAX_BOX - 1)
+  expect(w.saveNow().box).toHaveLength(MAX_BOX)
 })
 
 test('swap with a box member gone changes nothing', KIT, async ($, on) => {
@@ -89,4 +89,22 @@ test('swap with a box member gone changes nothing', KIT, async ($, on) => {
     'That Pokémon is no longer there.',
   )
   expect(w.saveNow().party).toEqual(s.party)
+  expect(w.saveNow().box ?? []).toEqual([])
+})
+
+test('swap while resting changes nothing', KIT, async ($, on) => {
+  const [lead, boxed] = [member('pikachu'), member('mew')]
+  const w = await begin($, on, { ...emptySave(), isOff: true, party: [lead], box: [boxed] } as Save)
+  expect(await swapMember(engineOver(w.store), lead.id, boxed.id)).toBe(
+    'Your Pokémon are resting. /pokemon on brings them back.',
+  )
+  expect(w.saveNow().party.map(m => m.id)).toEqual([lead.id])
+  expect(w.saveNow().box?.map(m => m.id)).toEqual([boxed.id])
+})
+
+test('an id that reads as a level still names its member', KIT, async ($, on) => {
+  const odd = member('eevee', { id: 'lv123456' })
+  const w = await begin($, on, { ...emptySave(), party: [member('pikachu'), odd] } as Save)
+  await cmd($, 'pokemon', `deposit ${memberQuery(odd)}`)
+  expect(w.saveNow().box?.map(m => m.id)).toEqual(['lv123456'])
 })

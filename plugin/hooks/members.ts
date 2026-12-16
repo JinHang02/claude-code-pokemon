@@ -82,22 +82,23 @@ export function findMembers(
   names: Species[] = [],
   columns = Infinity,
 ): Found {
-  const { level: atLevel, rest } = readLevel(query)
-  const words = wordsOf(rest)
-  const wantsShiny = words.includes('shiny')
-  const named = words.filter(w => w !== 'shiny')
   const where = places.includes('party') ? (places.includes('box') ? 'party or PC box' : 'party') : 'PC box'
-  // `id <id>` names exactly one member, whatever its name or twins.
-  if (words.length === 2 && words[0] === 'id') {
+  const ids = wordsOf(query)
+  // `id <id>` names exactly one member, whatever its name or twins; read before the level, so `lv123456` stays an id.
+  if (ids.length === 2 && ids[0] === 'id') {
     const at = (['party', 'box'] as const)
       .filter(p => places.includes(p))
       .flatMap(place =>
         (place === 'party' ? s.party : (s.box ?? [])).flatMap((member, i) =>
-          member.id === words[1] ? [{ place, at: i, member }] : [],
+          member.id === ids[1] ? [{ place, at: i, member }] : [],
         ),
       )[0]
     return at ? { spot: at } : { error: `No Pokémon with that id in your ${where}.` }
   }
+  const { level: atLevel, rest } = readLevel(query)
+  const words = wordsOf(rest)
+  const wantsShiny = words.includes('shiny')
+  const named = words.filter(w => w !== 'shiny')
   // What a suggestion or a list's hint keeps in front of the name: `shiny`, the level.
   const keep = `${wantsShiny ? 'shiny ' : ''}${atLevel === undefined ? '' : `lv ${atLevel} `}`
   const pool = (['party', 'box'] as const)

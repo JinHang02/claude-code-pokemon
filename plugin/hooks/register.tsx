@@ -945,6 +945,9 @@ async function leadOwned($: EngineInterface, query: string): Promise<string | nu
 // The menu's swap: the boxed member takes the party member's slot, lead included, in one write. The box keeps its
 // count, so a full box is fine; nothing else changes.
 export async function swapMember($: EngineInterface, partyId: string, boxId: string): Promise<string> {
+  // Another session may have put the party to rest or changed it since the last sync.
+  await sync($)
+  if (save.isOff) return RESTING
   let text = ''
   let isMoved = false
   await mutate($, s => {
