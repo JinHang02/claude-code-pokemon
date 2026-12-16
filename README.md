@@ -370,6 +370,28 @@ In the Mart: click into it, then `↑` `↓` choose, `←` `→` change tabs, `-
 - **It fits from 40 columns:** on a narrow band the tabs and buttons close up, and every one can still be clicked, with each price whole.
 - **The Mart stays shut while a wild Pokémon is out:** catch it or let it go first.
 
+## Click your own Pokémon
+
+In Claude Code's fullscreen mode, move the mouse over the band and it wakes. Click one of your walking Pokémon and a menu opens beside it, in the style of the Gen 3 games:
+
+- **SUMMARY:** level and XP to go, time together, held item, how it evolves, its number and types.
+- **ITEM:** give it something from your Bag, or take its item back.
+- **PET:** a pat. It likes that.
+- **EVOLVE:** shown when it's ready. Pick the branch if there's more than one.
+- **LEAD:** make it your lead. Not shown for the lead itself.
+- **SWAP W/ PC:** trade places with a Pokémon from your box. Type to filter the list.
+- **NICKNAME:** type a name, 12 characters at most.
+- **MOVE TO PC** and **RELEASE:** both ask first, and **NO** is the default. Neither shows for your last party member.
+- **CANCEL:** close the menu.
+
+Each entry shows only when it applies. A long list pages: `◂ 1/3 ▸`.
+
+Mouse first: after the click that opened it, click the panel once to give it the keys. Then `↑` `↓` choose, `Enter` picks, `x` goes back (and closes the menu from the first screen), and `<` `>` turn pages. In the NICKNAME box and the SWAP filter every letter types, `x` too, and `Backspace` on an empty field goes back. `Esc` gives the keys back to the prompt. The menu also closes on a click on empty band, after 60 seconds idle, and when you send your next prompt.
+
+While a wild Pokémon is out, a click throws a ball as before and no menu opens.
+
+Nicknames: `/pokemon nickname <pokémon> [name]` does the same by typing; no name clears it. A nickname uses letters, digits, `'`, `-` and `.`, with no spaces, and needs a letter. It can't be a species, an item or a word `/pokemon` reads itself, and no two of yours share one. `/pokemon party` and `box` show `Sparky (Pikachu)`, every command takes the nickname, and messages use it.
+
 ## Commands
 
 | Command                                 | What it does                                                                                                                                                                                                                                                                                |
@@ -395,6 +417,7 @@ In the Mart: click into it, then `↑` `↓` choose, `←` `→` change tabs, `-
 | `/pokemon choose <starter>`             | Take one of the starters on offer, as a click on its Poké Ball does                                                                                                                                                                                                                         |
 | `/pokemon keep`                         | Keep a save from before regions, as **Keep my save** does                                                                                                                                                                                                                                   |
 | `/pokemon fresh [yes\|no]`              | Start a save from before regions fresh: it asks first; `yes` wipes it, `no` goes back                                                                                                                                                                                                       |
+| `/pokemon nickname <name> [new]`        | Name one of yours (12 characters; letters, digits, `'` `-` `.`). No new name clears it. The party menu's NICKNAME does the same by clicking                                                                                                                                                 |
 | `/pokemon bag`                          | Your items by tab, your ₽, and who holds what                                                                                                                                                                                                                                               |
 | `/pokemon give <item> <name> [into]`    | Give an item (spaces or hyphens in its name, either order): a stone or trade item evolves it, a hold item is held, a Rare Candy is one level. A regional form is taken only when named (`give thunder-stone pikachu alolan raichu`) or chosen with `/pokemon region`                        |
 | `/pokemon take <name>`                  | Put its held item back in your Bag. Looks in the party, then the PC box; of several, the only holder, else it asks which                                                                                                                                                                    |
@@ -530,7 +553,9 @@ Commands Claude runs through its shell tool: test runners like <code>pytest</cod
 
 - **Windows is untested.** It's made on macOS and the tests run on Linux; Windows has had a code review, not a run.
 - **Clicks need Claude Code's fullscreen mode** (`/config`, or `"tui": "fullscreen"` in settings): throwing Poké Balls, the ₽ button and the Mart. Without it, `/pokemon mart` shows the Mart and `/pokemon buy` shops, and the band's screens take `/pokemon choose`, `keep`, `fresh` and `restart yes`.
+- **The party menu needs fullscreen mode too.** Without it, `/pokemon nickname`, `evolve`, `give`, `deposit` and `release` do the same by typing.
 - **Pixel-exact aim** needs a terminal that says where in a cell you clicked: kitty, Ghostty, iTerm2, WezTerm and foot do. Elsewhere, and through tmux, a click counts both pixels of the cell.
+- **More CPU while the mouse is over the band:** hovering, or a menu open, costs about 10% of a core in a calm scene, against about 3 to 4% with the mouse away (a busy dusk scene measured about 16%). Move the mouse off the band and it drops back.
 - **More CPU while you can aim:** for the half minute or so a wild Pokémon can be aimed at, the band costs about 20 to 35% CPU against about 10%.
 - **No Gen 9:** the Pokémon end at Gen 8 (Enamorus), and Gen 9 items (the Gimmighoul Coin, Syrupy Apple, the Teacups...) aren't sold.
 - **Some evolutions keep a level:** 17 that need a move, steps or a battle in the games go by level ([FAQ](#faq)), and a Pokémon holding a level-up item, or Mantyke, evolves within a minute rather than at the level-up itself.

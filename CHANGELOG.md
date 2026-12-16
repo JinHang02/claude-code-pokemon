@@ -6,6 +6,24 @@ This file is the source of truth for what the plugin does. Every feature, fix an
 
 ## [Unreleased]
 
+### Added: the party menu
+
+- In fullscreen mode, moving the mouse over the band wakes it, and a click on one of your own walking Pokémon opens a
+  Gen-3-style menu beside it: SUMMARY, ITEM, PET, EVOLVE, LEAD, SWAP W/ PC, NICKNAME, MOVE TO PC, RELEASE and CANCEL,
+  each shown only when it applies. MOVE TO PC and RELEASE ask first, with NO as the default. Long lists page
+  (`◂ 1/3 ▸`), and the SWAP list filters as you type.
+- Mouse first: click the panel once to give it the keys, then `↑` `↓`, `Enter`, `x` (back, then close) and `<` `>`
+  (pages). In NICKNAME and the SWAP filter every letter types, and `Backspace` on an empty field goes back. `Esc`
+  returns the keys to the prompt. The menu closes on `x`, a click on empty band, 60 seconds idle or the next prompt.
+- While a wild Pokémon is out, clicks throw a ball as before and no menu opens.
+- `/pokemon nickname <pokémon> [name]` names one of yours; no name clears it. 12 characters at most, letters, digits,
+  `'` `-` `.`, no spaces, at least one letter; never a species, an item, a word `/pokemon` reads, or a name another of
+  yours has. `/pokemon party` and `box` show `Sparky (Pikachu)`, every command accepts a nickname, and messages use it.
+  Every `/pokemon` command works as before.
+- CPU, per core, measured with `scripts/measure-cpu.py`: mouse away is unchanged from before; hovering or a menu open
+  is about 10% in a calm scene. A busy dusk scene measured about 16% and is being worked on, so no ceiling is promised.
+- Limitation: an older version of the mod reading a save with nicknames ignores them and drops them on its next save.
+
 ## [1.10.0] - 2026-11-25
 
 ### Added: regions and ferry tickets
