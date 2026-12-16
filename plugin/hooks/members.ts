@@ -27,6 +27,9 @@ export function namesOf(members: Member[]): Species[] {
 
 const wordsOf = (query: string) => slug(query).split('-').filter(Boolean)
 
+// What a menu types to name one member exactly: ids are lowercase base36, so they survive `wordsOf` whole.
+export const memberQuery = (m: Member) => `id ${m.id}`
+
 // `lv 30`, `lv30` or `level 30` anywhere in a query: only members at that level. `rest`: the query without it.
 export function readLevel(query: string): { level?: number; rest: string } {
   const tokens = query.trim().split(/\s+/).filter(Boolean)
@@ -83,13 +86,24 @@ export function findMembers(
   const words = wordsOf(rest)
   const wantsShiny = words.includes('shiny')
   const named = words.filter(w => w !== 'shiny')
+  const where = places.includes('party') ? (places.includes('box') ? 'party or PC box' : 'party') : 'PC box'
+  // `id <id>` names exactly one member, whatever its name or twins.
+  if (words.length === 2 && words[0] === 'id') {
+    const at = (['party', 'box'] as const)
+      .filter(p => places.includes(p))
+      .flatMap(place =>
+        (place === 'party' ? s.party : (s.box ?? [])).flatMap((member, i) =>
+          member.id === words[1] ? [{ place, at: i, member }] : [],
+        ),
+      )[0]
+    return at ? { spot: at } : { error: `No Pokémon with that id in your ${where}.` }
+  }
   // What a suggestion or a list's hint keeps in front of the name: `shiny`, the level.
   const keep = `${wantsShiny ? 'shiny ' : ''}${atLevel === undefined ? '' : `lv ${atLevel} `}`
   const pool = (['party', 'box'] as const)
     .filter(place => places.includes(place))
     .flatMap(place => (place === 'party' ? s.party : (s.box ?? [])).map((member, at) => ({ place, at, member })))
     .filter(p => atLevel === undefined || levelOf(p.member) === atLevel)
-  const where = places.includes('party') ? (places.includes('box') ? 'party or PC box' : 'party') : 'PC box'
   const none = (name: string) =>
     `No ${name} in your ${where}.${places.includes('party') ? ` ${formatParty(s, columns)}` : ''}`
   // No name, only `shiny` or a level: every one of yours it fits, as a list even of one, so no command acts on words

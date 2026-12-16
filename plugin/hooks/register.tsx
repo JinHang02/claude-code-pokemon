@@ -942,6 +942,36 @@ async function leadOwned($: EngineInterface, query: string): Promise<string | nu
   return text || null
 }
 
+// The menu's swap: the boxed member takes the party member's slot, lead included, in one write. The box keeps its
+// count, so a full box is fine; nothing else changes.
+export async function swapMember($: EngineInterface, partyId: string, boxId: string): Promise<string> {
+  let text = ''
+  let isMoved = false
+  await mutate($, s => {
+    text = ''
+    isMoved = false
+    const out = s.party.findIndex(m => m.id === partyId)
+    const inn = (s.box ?? []).findIndex(m => m.id === boxId)
+    const [leaving, joining] = [s.party[out], s.box?.[inn]]
+    if (!leaving || !joining) {
+      text = 'That Pokémon is no longer there.'
+      return s
+    }
+    isMoved = true
+    text = `${nameOf(leaving)} went to the PC box, and ${nameOf(joining)} joined the party!`
+    return {
+      ...s,
+      party: s.party.map((m, i) => (i === out ? joining : m)),
+      box: (s.box ?? []).map((m, i) => (i === inn ? leaving : m)),
+    }
+  })
+  if (isMoved) {
+    await refreshParty($)
+    background($, learnEvolutions($))
+  }
+  return text
+}
+
 // `/pokemon add <name>` for a Pokémon in the PC box: it comes out and joins the party. Of several there, which one.
 // Null when it names none of them.
 async function addFromBox($: EngineInterface, query: string): Promise<string | null> {
