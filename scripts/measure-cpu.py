@@ -2,11 +2,14 @@
 """Measure the CPU the band costs: run `claude --plugin-dir plugin` from the repo root in a 140x45 pty,
 sample the %cpu of claude and its descendants every 2 s, optionally drive the mouse, kill everything.
 
-  python3 scripts/measure-cpu.py <label> [--warm 15] [--span 60] [--hover] [--click COL,ROW] [--row 20] [--raw FILE]
+  python3 scripts/measure-cpu.py <label> [--warm 15] [--span 60] [--hover] [--hover-ms 500] [--click COL,ROW] [--row 20]
+                                 [--raw FILE]
 
---hover  writes an SGR mouse motion at column 70 or 71 (alternating), row --row, every 0.5 s during the span.
+--hover  writes an SGR mouse motion at column 70 or 71 (alternating), row --row, every --hover-ms during the span
+         (a hand on a real mouse reports a move per cell crossed: tens a second).
 --raw    saves everything claude printed to FILE, to see what the band showed.
---click  writes an SGR mouse press and release at COL,ROW once, after the warm-up.
+--click  writes an SGR mouse press and release at COL,ROW once, after the warm-up (1 s later with --hover, once the
+         moves have woken the band).
 It runs on scripts/cpu-fixture.json: the dev store (plugins/store/pokemon_inline-*.json, what `--plugin-dir` uses) is
 backed up, swapped for the fixture, and restored byte for byte when the run ends or is interrupted. Never runs past 110 s."""
 import argparse, fcntl, glob, hashlib, json, os, pty, select, signal, struct, subprocess, sys, termios, time
@@ -16,6 +19,7 @@ ap.add_argument('label')
 ap.add_argument('--warm', type=float, default=15)
 ap.add_argument('--span', type=float, default=60)
 ap.add_argument('--hover', action='store_true')
+ap.add_argument('--hover-ms', type=float, default=500)
 ap.add_argument('--click', metavar='COL,ROW')
 ap.add_argument('--row', type=int, default=20)
 ap.add_argument('--raw')
@@ -124,8 +128,9 @@ try:
     sample_from, sample_to = start + a.warm, start + a.warm + a.span
     samples, bytes_at, total = [], [], 0
     next_sample, next_hover, clicked = sample_from, sample_from, not a.click
+    click_at, every, moves = sample_from + (1 if a.hover else 0), max(0.01, a.hover_ms / 1000), 0
     while time.time() < min(sample_to, start + 110):
-        r, _, _ = select.select([fd], [], [], 0.1)
+        r, _, _ = select.select([fd], [], [], min(0.1, every))
         if r:
             try:
                 data = os.read(fd, 65536)
@@ -143,9 +148,10 @@ try:
             next_sample += 2
         if a.hover and now >= next_hover:
             # A pointer that stays in one cell reports no move: alternate columns 70 and 71, as a hand on the mouse does.
-            os.write(fd, f'\x1b[<35;{70 + round((next_hover - sample_from) * 2) % 2};{a.row}M'.encode())
-            next_hover += 0.5
-        if not clicked and now >= sample_from:
+            os.write(fd, f'\x1b[<35;{70 + moves % 2};{a.row}M'.encode())
+            moves += 1
+            next_hover = max(next_hover + every, now)  # never a burst to catch up after a slow read
+        if not clicked and now >= click_at:
             clicked = True
             col, row = a.click.split(',')
             os.write(fd, f'\x1b[<0;{col};{row}M'.encode())
@@ -181,4 +187,4 @@ finally:
 if not samples:
     sys.exit(f'{a.label}: no samples (claude ended after {total} bytes)')
 rate = (bytes_at[-1] - bytes_at[0]) / max(1, 2 * (len(bytes_at) - 1))
-print(f'{a.label}: n={len(samples)} mean={sum(samples) / len(samples):.2f}% min={min(samples):.1f} max={max(samples):.1f} out={rate:.0f} B/s')
+print(f'{a.label}: n={len(samples)} mean={sum(samples) / len(samples):.2f}% min={min(samples):.1f} max={max(samples):.1f} out={rate:.0f} B/s' + (f' moves={moves}' if a.hover else ''))

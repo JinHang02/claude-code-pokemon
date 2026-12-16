@@ -9,6 +9,7 @@ import { begin, cmd, KIT, member } from './world'
 
 type Node = { type?: string; props?: Record<string, unknown> & { key?: string } }
 type Band = {
+  pointer: (e: { type: 'down'; x: number; y: number; button: 'left'; in?: string }) => Promise<void>
   post: (data: unknown, scope?: { in?: string }) => Promise<void>
   drawn: () => Promise<unknown>
   redraw: () => Promise<void>
@@ -38,6 +39,11 @@ async function layers(band: Band): Promise<Node[]> {
   return out
 }
 const keys = async (band: Band) => (await layers(band)).map(n => n.props?.key)
+// The band's rows: what its layers in flow take (the pills sit over the picture).
+const height = async (band: Band) =>
+  (await layers(band))
+    .filter(n => !['region', 'shop'].includes(n.props?.key ?? ''))
+    .reduce((sum, n) => sum + Number(n.props?.height ?? n.props?.rows), 0)
 
 test('the band is awake while a menu is open or within WAKE_MS of its last event', () => {
   expect(isAwake(1000, 1000 + WAKE_MS - 1, false)).toBe(true)
@@ -78,12 +84,63 @@ test('a pointer move or a click on the awake band keeps it awake', KIT, async ($
   await band.post({ move: { x: 10, y: 0 } }, { in: 'edge1' })
   expect(await keys(band)).toContain('aim')
   await w.clock.advance(1500)
-  await band.post({ x: 3, y: 1 }, { in: 'aim' })
-  await w.clock.advance(1500)
-  expect(await keys(band)).toContain('aim')
   await band.post({ move: { x: 4, y: 2 } }, { in: 'aim' })
   await w.clock.advance(1500)
   expect(await keys(band)).toContain('aim')
+  await band.post({ x: 3, y: 1 }, { in: 'aim' })
+  await w.clock.advance(WAKE_MS - 1)
+  expect(await keys(band)).toContain('aim')
+  await w.clock.advance(2)
+  expect(await keys(band)).toContain('scene')
+})
+
+test(
+  'awake, the pills are drawn over the text band at its top corners, and the wallet still opens the Mart',
+  KIT,
+  async ($, on) => {
+    await begin($, on, player())
+    await cmd($, 'pokemon', 'party')
+    const band = await mountAt($, true)
+    await band.post({ move: { x: 10, y: 0 } }, { in: 'edge0' })
+    await band.redraw()
+    // Drawn after the text band and laid over it, the pills are what a click on their cells reaches.
+    const tree = JSON.stringify(await band.drawn())
+    expect(tree.indexOf('"key":"aim"')).toBeLessThan(tree.indexOf('"key":"region"'))
+    expect(tree).toMatch(/"position":"absolute","top":1,"left":0[^]*"key":"region"/)
+    expect(tree).toMatch(/"position":"absolute","top":1,"right":0[^]*"key":"shop"/)
+    await band.pointer({ type: 'down', x: 3, y: 0, button: 'left', in: 'shop' })
+    expect(await keys(band)).toEqual(['mart'])
+  },
+)
+
+test(
+  "in fullscreen the Mart takes the strips' rows too: the band keeps its height as it opens and closes",
+  KIT,
+  async ($, on) => {
+    await begin($, on, player())
+    await cmd($, 'pokemon', 'party')
+    const band = await mountAt($, true)
+    const closed = await height(band)
+    await band.pointer({ type: 'down', x: 3, y: 0, button: 'left', in: 'shop' })
+    expect(await keys(band)).toEqual(['mart'])
+    expect(await height(band)).toBe(closed)
+    await band.post({ act: 'close' }, { in: 'mart' })
+    expect(await keys(band)).toEqual(['edge0', 'scene', 'edge1', 'region', 'shop'])
+    expect(await height(band)).toBe(closed)
+  },
+)
+
+test("in fullscreen an evolution screen takes the strips' rows too", KIT, async ($, on) => {
+  // 12 rows of pixels make a band of 9 rows, room for the screen.
+  const art = Array.from({ length: 12 }, () => '\x1b[38;2;1;2;3m\x1b[48;2;1;2;3m▀\x1b[0m'.repeat(12)).join('\n')
+  const w = await begin($, on, player(), art)
+  await cmd($, 'pokemon', 'party')
+  const band = await mountAt($, true)
+  const closed = await height(band)
+  expect(await cmd($, 'pokemon-play', 'evolve')).toMatch(/^Previewing/)
+  await w.clock.advance(800)
+  expect(await keys(band)).toEqual(['scene'])
+  expect(await height(band)).toBe(closed)
 })
 
 test("outside fullscreen the band is today's Raster with no strips", KIT, async ($, on) => {

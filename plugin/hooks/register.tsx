@@ -3629,6 +3629,9 @@ export const register: Register = on => {
     // Too short now for the screen playing (the terminal shrank): it ends here, with its toast, and the band goes on.
     if (screen && e.props.maxRows < SCREEN_MIN_ROWS) cutScreen($)
     const fits = Math.ceil((Math.max(0, ...fitted.lefts.map(l => l.height)) + 1 + HEADROOM) / 2)
+    // Fullscreen, a strip row above and below the picture hears the pointer (wake.ts); the Mart and an evolution's
+    // screen fill those rows too, so the prompt stays put as they come and go.
+    const edges = isFullscreen && fits + 2 <= e.props.maxRows ? 2 : 0
     // A screen keeps the band's height while it plays, however the party changes under it.
     const rows =
       voyage && !voyage.isShort
@@ -3636,8 +3639,10 @@ export const register: Register = on => {
         : dialog && !voyage
           ? Math.min(e.props.maxRows, dialog.kind === 'starter' ? STARTER_SCENE_ROWS : STARTER_ROWS)
           : screen
-            ? Math.min(e.props.maxRows, Math.max(fits, screen.rows))
-            : fits
+            ? Math.min(e.props.maxRows, Math.max(fits + edges, screen.rows))
+            : mart.isOpen
+              ? fits + edges
+              : fits
     // Too short a space for even the smallest band: Claude Code's own row instead of a scrolling one.
     if (rows > e.props.maxRows) {
       band = null
@@ -3701,9 +3706,8 @@ export const register: Register = on => {
           />
         ))
       : scene
-    // Fullscreen, a static row of sky above and of grass below, outside the picture so they never freeze its
-    // feet, only hear the pointer cross on its way to the party: wake on hover (wake.ts).
-    const hasEdges = isFullscreen && rows + 2 <= e.props.maxRows
+    // A static row of sky above and of grass below, outside the picture so they never freeze its feet.
+    const hasEdges = edges > 0
     const edge = (y: number) => {
       const row = img.pixels.slice(y * img.width, (y + 1) * img.width)
       return textRows({ pixels: [...row, ...row], width: img.width, height: 2 })
