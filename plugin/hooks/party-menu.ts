@@ -5,7 +5,7 @@ import { BLUE, BUTTON, HINT_GREY, INK, PANEL_BG, PANEL_EDGE, RED, wrap } from '.
 import type { DialogHit, DialogProps } from './dialogs'
 import { itemName } from './items'
 import { NICK_MAX } from './nickname'
-import { callOf, displayName, level, nameOf } from './save'
+import { callOf, displayName, level, nameOf, widthOf } from './save'
 import type { Member } from './save'
 import type { TextRun } from './sprite'
 
@@ -221,9 +221,8 @@ export const MENU_KEYS: Record<string, MenuAct> = {
   '.': 'next',
 }
 const without = (...keys: string[]) => Object.fromEntries(Object.entries(MENU_KEYS).filter(([k]) => !keys.includes(k)))
-// A text field types every letter, x too; a nickname may also hold '.', and the name screen has no pages to turn.
-const SWAP_KEYS = without('x')
-const NAME_KEYS = without('x', ',', '.')
+// A text field types every letter, x too, and '.' and ',' (a nickname or Mr. Mime may hold '.'); < > still page.
+const TEXT_KEYS = without('x', ',', '.')
 
 const EDGE = `#${PANEL_EDGE.toString(16).padStart(6, '0')}`
 const GOLD_INK = '#6b4a00'
@@ -231,10 +230,6 @@ const TONE = { gold: GOLD_INK, red: RED, blue: BLUE }
 const WRAP = 44
 // A piece of an info line: [text, fg, bg].
 type Piece = [string, string, string?]
-
-// ✨ takes two cells in a terminal; the menu's other characters take one.
-const isWide = (ch: string) => /\p{Emoji_Presentation}/u.test(ch)
-const cellWidth = (text: string) => [...text].reduce((n, ch) => n + (isWide(ch) ? 2 : 1), 0)
 
 function screenOf(m: Menu, d: MenuData, narrow: boolean, room: number) {
   const name = callOf(d.member).toUpperCase()
@@ -306,12 +301,12 @@ function layout(m: Menu, d: MenuData, bandWidth: number, narrow: boolean) {
   const opts = entries(m, d, narrow)
   const cols = columns(m, narrow)
   const down = Math.ceil(opts.length / cols)
-  const colW = Math.max(0, ...opts.map(o => cellWidth(o.label) + (o.tag ? cellWidth(o.tag) + 1 : 0))) + 3
+  const colW = Math.max(0, ...opts.map(o => widthOf(o.label) + (o.tag ? widthOf(o.tag) + 1 : 0))) + 3
   const p = pages(m, d, narrow)
   const pager = p > 1 ? ` ◂ ${m.page + 1}/${p} ▸ ` : ''
-  const lineW = Math.max(0, ...s.lines.map(l => cellWidth(l.map(([t]) => t).join(''))))
-  const hintW = cellWidth(s.hint) + 4 + (pager ? cellWidth(pager) + 2 : 0)
-  const w = 4 + Math.max(lineW, colW * cols, cellWidth(s.title) + 4, hintW)
+  const lineW = Math.max(0, ...s.lines.map(l => widthOf(l.map(([t]) => t).join(''))))
+  const hintW = widthOf(s.hint) + 4 + (pager ? widthOf(pager) + 2 : 0)
+  const w = 4 + Math.max(lineW, colW * cols, widthOf(s.title) + 4, hintW)
   return { ...s, opts, cols, down, colW, pager, w, h: s.lines.length + down + 2 }
 }
 
@@ -339,14 +334,17 @@ export function menuView(
   if (h > rows || at.colW * at.cols + 2 > bandWidth) return null
   const w = Math.min(at.w, bandWidth)
   const right = anchor.x + anchor.width + 1
-  const x = Math.max(0, Math.min(bandWidth - w, right + w <= bandWidth ? right : anchor.x - w - 1))
+  const x = Math.max(
+    0,
+    Math.min(bandWidth - w, right + w <= bandWidth || bandWidth - right >= anchor.x ? right : anchor.x - w - 1),
+  )
   const y = Math.max(0, rows - 1 - h)
   const inner = x + w - 1
   const hits: DialogHit<MenuAct>[] = []
   const put = (cx: number, cy: number, text: string, fg: string, bg = PANEL_BG, limit = x + w) => {
     const row = cells[cy]!
     for (const ch of text) {
-      const n = isWide(ch) ? 2 : 1
+      const n = widthOf(ch)
       if (cx + n > limit) return
       row[cx] = [ch, fg, bg]
       if (n === 2) row[cx + 1] = ['', fg, bg]
@@ -357,10 +355,10 @@ export function menuView(
   for (let r = 0; r < h; r++)
     put(x, y + r, r === 0 ? bar('┌', '┐', '─') : r === h - 1 ? bar('└', '┘', '─') : bar('│', '│', ' '), at.edge)
   put(x + 2, y, ` ${at.title} `, at.edge, PANEL_BG, inner)
-  put(Math.max(x + 1, x + w - 3 - cellWidth(at.hint)), y + h - 1, ` ${at.hint} `, at.edge, PANEL_BG, inner)
+  put(Math.max(x + 1, x + w - 3 - widthOf(at.hint)), y + h - 1, ` ${at.hint} `, at.edge, PANEL_BG, inner)
   if (at.pager) {
     // Each arrow takes its spaces with it: a target 3 cells wide.
-    const end = x + 2 + cellWidth(at.pager)
+    const end = x + 2 + widthOf(at.pager)
     put(x + 2, y + h - 1, at.pager, at.edge, PANEL_BG, inner)
     put(x + 2, y + h - 1, ' ◂ ', BLUE, PANEL_BG, inner)
     put(end - 3, y + h - 1, ' ▸ ', BLUE, PANEL_BG, inner)
@@ -370,18 +368,19 @@ export function menuView(
     let cx = x + 2
     for (const [t, fg, bg] of l) {
       put(cx, y + 1 + i, t, fg, bg, inner - 1)
-      cx += cellWidth(t)
+      cx += widthOf(t)
     }
   })
   at.opts.forEach((o, i) => {
     const bg = i === menu.sel ? BUTTON : PANEL_BG
-    const fg = o.tone ? TONE[o.tone] : INK
+    // Ink on the cursor's colour: blue and red on it fall short of WCAG AA.
+    const fg = o.tone && i !== menu.sel ? TONE[o.tone] : INK
     // Column-major, as `act` moves the cursor: down a column, then across.
     const ox = x + 1 + Math.floor(i / at.down) * at.colW
     const oy = y + 1 + lines.length + (i % at.down)
     put(ox, oy, ' '.repeat(at.colW), fg, bg, inner)
     put(ox + 1, oy, `${i === menu.sel ? '▸' : ' '} ${o.label}`, fg, bg, inner)
-    if (o.tag) put(ox + 4 + cellWidth(o.label), oy, o.tag, GOLD_INK, bg, inner)
+    if (o.tag) put(ox + 4 + widthOf(o.label), oy, o.tag, GOLD_INK, bg, inner)
     hits.push({ y: oy, x0: ox, x1: Math.min(ox + at.colW, inner), act: { pick: i } })
   })
   const out = cells.map(row => {
@@ -393,6 +392,6 @@ export function menuView(
     }
     return runs
   })
-  const keys = menu.screen === 'name' ? NAME_KEYS : menu.screen === 'swap' ? SWAP_KEYS : MENU_KEYS
+  const keys = menu.screen === 'name' || menu.screen === 'swap' ? TEXT_KEYS : MENU_KEYS
   return { lines: out, hits, keys, typed: menu.typed }
 }

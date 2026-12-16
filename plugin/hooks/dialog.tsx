@@ -23,7 +23,8 @@ type State = { typed: string; hover?: number }
 const keyAct = (keys: Record<string, Act>, key: string) => (Object.hasOwn(keys, key) ? keys[key] : undefined)
 
 const Dialog: ClientModule<Props, State> = (p, s) => {
-  let typed = s.state?.typed ?? p.typed ?? ''
+  // With keys the menu's model owns the text: it caps it and empties it on a new screen.
+  let typed = p.keys ? (p.typed ?? '') : (s.state?.typed ?? '')
   let hover = s.state?.hover
   const keep = () => s.setState({ typed, ...(hover === undefined ? {} : { hover }) })
   s.onPointer(e => {
@@ -51,13 +52,12 @@ const Dialog: ClientModule<Props, State> = (p, s) => {
     }
     if (p.keys && e.key === 'backspace' && !isChord) {
       typed = [...typed].slice(0, -1).join('')
-      keep()
       return s.post({ typed })
     }
     const ch = typedBy(e)
     if (ch === null) return
     typed += ch
-    keep()
+    if (!p.keys) keep()
     s.post({ typed })
   })
   const { Box, Text } = s.elements

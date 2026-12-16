@@ -3,6 +3,7 @@ import type { ClientElements, ClientKeyEvent, ClientSurface, JsonValue } from 'c
 import { expect, test } from 'claude-code/testing'
 
 import Dialog from '../hooks/dialog'
+import { BLUE, INK } from '../hooks/dialogs'
 import type { DialogProps } from '../hooks/dialogs'
 import { act, entries, menuHeight, menuView, MENU_KEYS, openMenu } from '../hooks/party-menu'
 import type { Menu, MenuAct, MenuData, MenuScreen } from '../hooks/party-menu'
@@ -164,8 +165,12 @@ test('text-field screens let every letter type: no x in their keys, and the hint
     expect(p.keys!.return).toBe('enter')
     expect(text(p).find(l => l.includes('└'))).toContain(' ⌫ back ')
   }
-  // A nickname may hold '.', so it types there.
-  expect(Object.hasOwn(menuView(at('name'), data(), band(140, 11), ANCHOR)!.keys!, '.')).toBe(false)
+  // A nickname may hold '.' (Mr. Mime's name too), so it types in either field; < > and the arrows still page.
+  for (const screen of ['name', 'swap'] as const) {
+    const keys = menuView(at(screen), data(), band(140, 11), ANCHOR)!.keys!
+    expect([',', '.'].filter(k => Object.hasOwn(keys, k))).toEqual([])
+    expect([keys['<'], keys['>']]).toEqual(['prev', 'next'])
+  }
   expect(menuView(at('cmd'), data(), band(140, 11), ANCHOR)!.keys).toEqual(MENU_KEYS)
   expect(MENU_KEYS).toEqual({
     up: 'up',
@@ -199,6 +204,22 @@ test('a band too short for the panel even at the starter rows gives null, and me
   expect(menuView(at('summary'), long, band(140, 11), ANCHOR)).not.toBeNull()
 })
 
+test("on a band too narrow for either side, the panel covers at most the Pokémon's last column", () => {
+  const p = menuView(at('cmd'), data(), band(60, 9), { x: 10, width: 8 })!
+  for (const runs of p.lines) {
+    const row = runs.flatMap(([t, , bg]) => [...t].map(ch => [ch, bg]))
+    for (let c = 10; c < 17; c++) expect(row[c]).toEqual([' ', SKY])
+  }
+})
+
+test('a selected row in a tone is drawn in ink on the cursor colour, for contrast; unselected keeps its tone', () => {
+  const fgOf = (p: DialogProps<unknown>, label: string) => p.lines.flat().find(([t]) => t.includes(label))?.[1]
+  const d = data()
+  expect(fgOf(menuView(at('deposit', { sel: 1 }), d, band(140, 11), ANCHOR)!, 'YES, MOVE IT')).toBe(INK)
+  expect(fgOf(menuView(at('deposit', { sel: 0 }), d, band(140, 11), ANCHOR)!, 'YES, MOVE IT')).toBe(BLUE)
+  expect(fgOf(menuView(at('release', { sel: 1 }), d, band(140, 11), ANCHOR)!, ' YES')).toBe(INK)
+})
+
 test('resizing re-clamps the panel inside the band, even when the Pokémon is now past its edge', () => {
   for (const columns of [140, 90, 60]) {
     const p = menuView(at('cmd'), data(), band(columns, 11), { x: 130, width: 8 })!
@@ -220,7 +241,9 @@ test('a shiny name takes two cells for ✨, so the border still lines up', () =>
 // ── The dialog client with the menu's keys ──
 
 type Typed = { typed: string }
-function mount(props: DialogProps<MenuAct>) {
+// `onPost`: the host's answer to a post, which may redraw the client with new props.
+function mount(first: DialogProps<MenuAct>, onPost: (data: JsonValue) => void = () => {}) {
+  let props = first
   const posts: JsonValue[] = []
   let onKey: ((e: ClientKeyEvent) => void) | null = null
   const s = {
@@ -236,12 +259,19 @@ function mount(props: DialogProps<MenuAct>) {
       onKey = fn
       return () => (onKey = null)
     },
-    post: (data: JsonValue) => void posts.push(data),
+    post: (data: JsonValue) => {
+      posts.push(data)
+      onPost(data)
+    },
   }
   const draw = () => Dialog(props, s as unknown as ClientSurface<Typed>)
   draw()
   return {
     posts,
+    redraw: (next: DialogProps<MenuAct>) => {
+      props = next
+      draw()
+    },
     key: (e: ClientKeyEvent) => {
       onKey?.(e)
       draw()
@@ -250,22 +280,41 @@ function mount(props: DialogProps<MenuAct>) {
 }
 const LINES: DialogProps['lines'] = [[[' ', '', '']]]
 
-test('with keys, mapped keys still act after typing, Backspace edits the text, and the text starts from typed', () => {
+test('with keys, mapped keys still act after typing, and Backspace edits the text', () => {
   const d = mount({ lines: LINES, hits: [], keys: { return: 'enter', down: 'down', '>': 'next' }, typed: 'Spa' })
   d.key({ key: 'x' })
   d.key({ key: 'return' })
   d.key({ key: 'down' })
   d.key({ key: '>' })
   d.key({ key: 'backspace' })
-  d.key({ key: 'backspace' })
-  expect(d.posts).toEqual([
-    { typed: 'Spax' },
-    { act: 'enter' },
-    { act: 'down' },
-    { act: 'next' },
-    { typed: 'Spa' },
-    { typed: 'Sp' },
-  ])
+  expect(d.posts).toEqual([{ typed: 'Spax' }, { act: 'enter' }, { act: 'down' }, { act: 'next' }, { typed: 'Sp' }])
+})
+
+// The client and the model together, as the band runs them: each post acts on the menu, which redraws the client.
+function hosted(first: Menu, d: MenuData) {
+  let m = first
+  const view = () => menuView(m, d, band(140, 11), ANCHOR)!
+  const c = mount(view(), data => {
+    const a = (typeof data === 'object' && data !== null && 'act' in data ? data.act : data) as MenuAct
+    m = act(m, a, d, false, 1).menu ?? m
+    c.redraw(view())
+  })
+  return { c, menu: () => m }
+}
+
+test('with keys, the model owns the text: its 12-letter cap holds, and a new screen starts empty', () => {
+  const d = data()
+  const h = hosted(at('name'), d)
+  for (const ch of 'abcdefghijklmno') h.c.key({ key: ch })
+  h.c.key({ key: 'backspace' })
+  expect(h.menu().typed).toBe('abcdefghijk')
+  // Letters on the command screen go nowhere; the name field opened after them is empty, with no re-keying.
+  const cmd = hosted(at('cmd', { sel: 6 }), d)
+  cmd.c.key({ key: 'z' })
+  cmd.c.key({ key: 'return' })
+  expect(cmd.menu().screen).toBe('name')
+  cmd.c.key({ key: 'q' })
+  expect(cmd.menu().typed).toBe('q')
 })
 
 test('with keys, Backspace on an empty field still posts the empty text, so the menu can go back', () => {
