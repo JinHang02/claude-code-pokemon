@@ -48,6 +48,14 @@ export type MenuAct =
   | { pick: number }
   | { hover: number }
   | { typed: string }
+const WORDS = new Set(['up', 'down', 'left', 'right', 'enter', 'close', 'prev', 'next'])
+// What a menu Client posted, checked: it comes from another thread.
+export function isMenuAct(a: unknown): a is MenuAct {
+  if (typeof a === 'string') return WORDS.has(a)
+  if (typeof a !== 'object' || a === null || Object.keys(a).length !== 1) return false
+  const { typed, pick, hover } = a as Record<string, unknown>
+  return typeof typed === 'string' || Number.isInteger(pick) || Number.isInteger(hover)
+}
 type Row = { label: string; tag?: string; tone?: 'gold' | 'red' | 'blue'; go: (m: Menu) => Result }
 type Result = { menu: Menu | null; run?: MenuRun }
 
@@ -393,5 +401,6 @@ export function menuView(
     return runs
   })
   const keys = menu.screen === 'name' || menu.screen === 'swap' ? TEXT_KEYS : MENU_KEYS
-  return { lines: out, hits, keys, typed: menu.typed }
+  const box = { x0: x, y0: y, x1: x + w, y1: y + h }
+  return { lines: out, hits, keys, typed: menu.typed, box, ...(menu.screen === 'name' ? { max: NICK_MAX } : {}) }
 }

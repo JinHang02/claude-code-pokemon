@@ -5,20 +5,31 @@ import type { Mon } from '../types'
 import { ballOverlays, clickPixels, DEFAULT_RATE, readClick, restSpot, startThrow, stepThrow, wildLook } from './catch'
 import type { Click, Throw, ThrowEvent } from './catch'
 import { drawWild } from './encounter'
-import { chooseStage, dueStages, evolvedForm, genderOf, nextStages, pokeapiForm, timeMatches } from './evolution'
+import {
+  chooseStage,
+  dueStages,
+  evolvedForm,
+  FRIENDSHIP_MS,
+  genderOf,
+  nextStages,
+  pokeapiForm,
+  timeMatches,
+} from './evolution'
 import type { ChainLink, Gender, Stage } from './evolution'
 import { ALL_HELP, COMMANDS, POKEMON_HELP, suggest } from './commands'
 import { formatDexEntry, readDexQuery } from './dex-entry'
 import type { DexEvolutions } from './dex-entry'
 import { formatFind } from './find'
 import { ICONS } from './item-icons'
-import { forSale, isForSale, itemById, itemName, MAX_BAG, splitGive, TABS, withArticle } from './items'
+import { forSale, isForSale, itemById, itemName, ITEMS, MAX_BAG, splitGive, TABS, withArticle } from './items'
 import type { Item } from './items'
 import { act, isAct, START } from './mart'
 import type { Act, MartItem, MartProps, MartState } from './mart'
-import { didYouMean, findMembers, formatChoices, inBox, isList, readLevel } from './members'
+import { didYouMean, findMembers, formatChoices, inBox, isList, memberQuery, readLevel } from './members'
 import type { Found, Place, Spot } from './members'
 import { nicknameError } from './nickname'
+import { act as menuAct, isMenuAct, MENU_IDLE_MS, menuHeight, menuView, openMenu } from './party-menu'
+import type { Menu, MenuAct, MenuData, MenuRun } from './party-menu'
 import { distance, guessItem, lookup, randomPick, readName, slug, spell, typedRest } from './lookup'
 import type { Pick, Species } from './lookup'
 import { classify, isTestOrBuild } from './reactions'
@@ -65,6 +76,7 @@ import {
   formatDex,
   formatMoney,
   formatParty,
+  formatSpan,
   earnInto,
   evolvesText,
   extraMoney,
@@ -93,6 +105,7 @@ import {
   spriteBudget,
   storeCaught,
   tabLines,
+  titleCase,
   takeFromBag,
   TIME_TEXT,
   TOGETHER,
@@ -144,6 +157,7 @@ import {
   step,
   TICK_MS,
   paintedBy,
+  pet,
   ticks,
   wildPlacement,
 } from './scene'
@@ -320,8 +334,13 @@ const isWildAimable = () =>
 // (only there does a pointer reach it).
 let bandEventAt = -Infinity
 let isFullscreen = false
-// Text while a wild Pokémon can be aimed at, or while the pointer is over the fullscreen band with no visitor out.
-const canAim = () => isWildAimable() || (isFullscreen && !isVisited() && isAwake(bandEventAt, clockMs ?? 0, false))
+// The party menu open on one of the party (party-menu.ts), and that member as last seen, to name it should it go.
+let menu: Menu | null = null
+let menuMember: Member | null = null
+// Text while a wild Pokémon can be aimed at, or while the pointer is over the fullscreen band (or a menu is open on
+// it) with no visitor out.
+const canAim = () =>
+  isWildAimable() || (isFullscreen && !isVisited() && isAwake(bandEventAt, clockMs ?? 0, menu !== null))
 // The clock time the next visitor is due.
 let wildAt: number | null = null
 // The timer's visitor whose downloads ended under an evolution's screen: it comes as soon as the screen is over.
@@ -1590,7 +1609,10 @@ async function evolveByName($: EngineInterface, query: string): Promise<string> 
   if (!query.trim() || isEvolutionMode(word)) return setEvolution($, word)
   await sync($)
   if (save.isOff) return RESTING
-  const { level: lv, rest: named } = readLevel(query)
+  // An id is read whole, before any level: `id lv123456` is a member, not Lv 123456.
+  const { level: lv, rest: named }: ReturnType<typeof readLevel> = /^id\s/i.test(query.trim())
+    ? { rest: query }
+    : readLevel(query)
   const words = named.trim().split(/\s+/).filter(Boolean)
   const firstWords = (n: number) => [...words.slice(0, n), ...(lv === undefined ? [] : [`lv ${lv}`])].join(' ')
   let answer = ''
@@ -1625,6 +1647,8 @@ async function evolveByName($: EngineInterface, query: string): Promise<string> 
 
 // `moonDays`: days until the next full moon, 0 within a day of one.
 type Surroundings = { phase: Phase; isFullMoon: boolean; moonDays: number; party: string[]; partyTypes: string[] }
+// What the last readiness check saw, for the menu to name what a ready Pokémon evolves into.
+let readyContext: Surroundings | null = null
 
 // The time of day, the moon and the party, as evolutions see them; types are fetched only when a member needs one.
 async function evolutionContext($: EngineInterface): Promise<Surroundings> {
@@ -1717,6 +1741,7 @@ async function announceReady($: EngineInterface) {
   await animationDone($)
   // The surroundings after the wait: a partner, a held item or the hour may have gone meanwhile.
   const context = await evolutionContext($)
+  readyContext = context
   const drawn = await read($, party)
   const now = await $.clock.now()
   // Another session's evolution still drawn in its old form here, recent enough for its screen to come
@@ -2275,6 +2300,7 @@ async function spawnWild($: EngineInterface, query = ''): Promise<string | null>
     status = startWild(status, band.total, wild.left.width)
     wake()
     closeMart($)
+    closeMenu($)
     $.ui.toast(`${isShiny ? '✨ ' : ''}A wild ${mon.name} appeared!`, { timeoutMs: 6000 })
     await mutate($, s => recordSeen(s, pick.species, isShiny, Date.now()))
   } catch (err) {
@@ -2388,6 +2414,7 @@ function afterThrow($: EngineInterface, event: ThrowEvent) {
 }
 
 function openMart($: EngineInterface, tab = 0) {
+  closeMenu($)
   mart = { ...shut(), isOpen: true, view: { ...START, tab } }
   $.ui.invalidate('ui.render')
 }
@@ -3069,6 +3096,122 @@ async function touchBand($: EngineInterface) {
   if (!isAiming && canAim()) $.ui.invalidate('ui.render')
 }
 
+// A left click on the band. With a wild Pokémon out it throws a ball, as ever; else, fullscreen, a click on one of the
+// party opens its menu (any open one gives way), and anywhere else closes the open one. Any click is the person's
+// activity, as before the menu: it wakes a dozing party.
+async function clickBand($: EngineInterface, click: Click) {
+  if (isVisited() || !isFullscreen) return throwAt($, click)
+  feel('activity')
+  const { x, ys } = clickPixels(click)
+  const at = ys.map(y => paintedBy(x, y)).find(p => typeof p === 'object' && p !== null)
+  const m = at && save.party.find(p => p.id === fitted?.keys[at.party])
+  if (!at || !m) return closeMenu($)
+  menu = openMenu(m.id, await readClock($))
+  menuMember = m
+  status = pet(status, at.party)
+  $.ui.invalidate('ui.render')
+}
+
+function closeMenu($: EngineInterface) {
+  if (!menu) return
+  menu = null
+  // Awake 2 s more, as after any band event, then back to the pixel art.
+  bandEventAt = clockMs ?? bandEventAt
+  $.ui.invalidate('ui.render')
+}
+
+// The menu's member as the band shows it now, or as last seen when it has left the party (another window).
+const menuOf = (m: Menu) => view().party.find(p => p.id === m.id) ?? menuMember
+
+// What the menu shows of `m`: every choice's data, read from the save as it stands (party-menu.ts).
+function menuData(m: Member): MenuData {
+  const s = view()
+  const lv = level(m.xp)
+  const isReady = readyKeys.has(readyKey(m))
+  const stage = (item: string) => m.next?.find(st => st.way.kind === 'item' && st.way.item === item)
+  const into = (st: Stage | undefined) => (st ? speciesName(st.species) : undefined)
+  const due = isReady && readyContext ? dueIn(s, m, readyContext) : []
+  const types = SPECIES[m.species]?.types ?? []
+  const dex = (species ?? []).findIndex(p => p.name === m.species)
+  const next = xpForLevel(lv + 1)
+  const filled = lv < MAX_LEVEL ? Math.floor(((m.xp - xpForLevel(lv)) / (next - xpForLevel(lv))) * 10) : 10
+  const evolves = isReady ? 'ready to evolve' : evolvesText(m)
+  return {
+    member: m,
+    level: lv,
+    isLead: s.party[0]?.id === m.id,
+    partySize: s.party.length,
+    box: s.box ?? [],
+    bag: ITEMS.filter(i => (s.bag?.[i.id] ?? 0) > 0).map(i => [i.id, i.name, s.bag?.[i.id] ?? 0, into(stage(i.id))]),
+    evolvesNow: [...new Set(due.map(st => speciesName(st.species)))],
+    canEvolve: Boolean(m.next?.some(st => st.way.kind !== 'shed')),
+    isStopped: m.heldItem === 'everstone',
+    summary: [
+      `Lv ${lv} ${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)} ${lv < MAX_LEVEL ? `${next - m.xp} xp to Lv ${lv + 1}` : 'max level'}`,
+      `Together ${formatSpan(m.togetherMs ?? 0)} · friendship ${Math.min(100, Math.floor(((m.togetherMs ?? 0) / FRIENDSHIP_MS) * 100))}%`,
+      `Holds ${m.heldItem ? withArticle(itemName(m.heldItem)) : 'nothing'}`,
+      evolves === 'everstone'
+        ? "Won't evolve while it holds the everstone"
+        : evolves
+          ? `${evolves[0]?.toUpperCase()}${evolves.slice(1)}`
+          : 'Evolution: not known yet',
+      [dex >= 0 ? `#${dex + 1}` : '', types.map(titleCase).join('/')].filter(Boolean).join(' · '),
+    ],
+  }
+}
+
+// The clicked Pokémon's columns on the band, for the panel to stand beside it.
+function anchorOf(id: string) {
+  const i = fitted?.keys.indexOf(id) ?? -1
+  const a = status.actors[i]
+  return a ? { x: Math.round(a.x), width: fitted?.lefts[i]?.width ?? 0 } : { x: 0, width: 0 }
+}
+
+// A key, click or typing in the menu: its next screen, and what to run.
+async function menuActOn($: EngineInterface, a: MenuAct) {
+  const m = menu && menuOf(menu)
+  if (!menu || !m || !band) return
+  const id = menu.id
+  const next = menuAct(menu, a, menuData(m), band.rows < 11, await readClock($))
+  if (next.menu) {
+    menu = next.menu
+    $.ui.invalidate('ui.render')
+  } else closeMenu($)
+  // In the background: an evolution can take a while, and the menu's input goes on meanwhile.
+  if (next.run) background($, runMenu($, next.run, id))
+}
+
+// A menu choice: the same handler its /pokemon command runs, on that member by id, its answer as a toast.
+async function runMenu($: EngineInterface, run: MenuRun, id: string): Promise<void> {
+  const q = memberQuery({ id })
+  const m = view().party.find(p => p.id === id)
+  if (run.kind === 'pet') {
+    // Only a show: nothing is written.
+    if (!m) return $.ui.toast('That Pokémon is no longer there.')
+    const i = fitted?.keys.indexOf(id) ?? -1
+    if (i >= 0) status = pet(status, i)
+    wake()
+    return $.ui.toast(`${nameOf(m)} looks happy!`)
+  }
+  const text =
+    run.kind === 'swap'
+      ? await swapMember($, id, run.boxId)
+      : run.kind === 'nickname'
+        ? await setNickname($, id, run.name)
+        : await pokemon(
+            $,
+            run.kind === 'lead'
+              ? q
+              : run.kind === 'give'
+                ? `give ${run.item} ${q}`
+                : run.kind === 'evolve'
+                  ? `evolve ${q} ${run.into}`
+                  : `${run.kind} ${q}`,
+          )
+  // An evolution's screen or animation has told it already, as for a command answering late.
+  if (!shownAnswers.delete(text)) $.ui.toast(text)
+}
+
 async function tick($: EngineInterface) {
   if (!band || !fitted || save.isOff) return
   tickNo++
@@ -3078,11 +3221,15 @@ async function tick($: EngineInterface) {
     feel('camp-start')
   }
   wildAt ??= now + WILD_EVERY[0]
-  // A visitor due while a screen plays comes once it has ended.
-  if (now >= wildAt && !status.wild && !isAsleep(status) && !screen && !voyage && !dialog) {
+  // A menu left alone closes by itself, so it can't keep the band awake (and dear) for good.
+  if (menu && now - menu.at > MENU_IDLE_MS) closeMenu($)
+  // A visitor due while a screen plays (or a menu is open) comes once it has ended.
+  if (now >= wildAt && !status.wild && !isAsleep(status) && !screen && !voyage && !dialog && !menu) {
     wildAt = now + between(...WILD_EVERY)
     background($, spawnWild($))
   }
+  const held = menu ? fitted.keys.indexOf(menu.id) : -1
+  if ((status.held ?? -1) !== held) status = { ...status, held }
   status = step(
     status,
     band.columns,
@@ -3553,6 +3700,7 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     feel('activity')
+    closeMenu($)
     return next(e)
   })
 
@@ -3634,10 +3782,19 @@ export const register: Register = on => {
   })
 
   on('ui.message', async ($, e, next) => {
-    if (/^(aim|edge)\d*$/.test(String(e.element))) await touchBand($)
-    // The band's click layer, or one strip of it: each reports clicks in the band's own rows.
-    const click = /^aim\d*$/.test(String(e.element)) ? readClick(e.data) : null
-    if (click) throwAt($, click)
+    const element = String(e.element)
+    if (/^(aim|edge|menu)\d*$/.test(element)) await touchBand($)
+    // The band's click layer or the menu over it, or one strip of either: each reports clicks in the band's own rows.
+    const click = /^(aim|menu)\d*$/.test(element) ? readClick(e.data) : null
+    if (click) await clickBand($, click)
+    // A strip above or below the scene is empty band too.
+    else if (/^edge\d*$/.test(element) && readClick(e.data)) closeMenu($)
+    if (/^menu\d*$/.test(element)) {
+      const data = e.data as { typed?: unknown; act?: unknown } | null
+      const a = typeof data?.typed === 'string' ? { typed: data.typed } : data?.act
+      if (isMenuAct(a)) await menuActOn($, a)
+      return {}
+    }
     // A click on a button drawn before a visitor came opens nothing.
     const tab = openedTab(e.element, e.data)
     if (tab !== null && !martRefusal()) openMart($, tab)
@@ -3716,6 +3873,13 @@ export const register: Register = on => {
     // Fullscreen, a strip row above and below the picture hears the pointer (wake.ts); the Mart and an evolution's
     // screen fill those rows too, so the prompt stays put as they come and go.
     const edges = isFullscreen && fits + 2 <= e.props.maxRows ? 2 : 0
+    // A menu open on the band, and the rows its panel wants: a short band grows for it, as for the starter dialog.
+    const opened = menu && isFullscreen && !isVisited() ? menuOf(menu) : null
+    const data = opened && menuData(opened)
+    const room = Math.min(e.props.maxRows, STARTER_ROWS) - edges
+    const shown = menu && data ? { menu, data, rows: menuHeight(menu, data, total, room) } : null
+    // Out of fullscreen there is no menu: it closes rather than hold its Pokémon still out of sight.
+    if (!shown) menu = null
     // A screen keeps the band's height while it plays, however the party changes under it.
     const rows =
       voyage && !voyage.isShort
@@ -3726,7 +3890,9 @@ export const register: Register = on => {
             ? Math.min(e.props.maxRows, Math.max(fits + edges, screen.rows))
             : mart.isOpen
               ? fits + edges
-              : fits
+              : shown
+                ? Math.min(e.props.maxRows - edges, Math.max(fits, shown.rows), STARTER_ROWS - edges)
+                : fits
     // Too short a space for even the smallest band: Claude Code's own row instead of a scrolling one.
     if (rows > e.props.maxRows) {
       band = null
@@ -3777,19 +3943,36 @@ export const register: Register = on => {
     // The whole band is one picture, the landscape running on under the button; only a wild visitor walks there, and
     // then the button is gone.
     const scene = <Raster key="scene" columns={total} rows={rows} cells={cells} />
+    // The menu's panel over the text band, beside its Pokémon; a band that can't hold it closes it.
+    const panel = isAiming && shown ? menuView(shown.menu, shown.data, textRows(img), anchorOf(shown.menu.id)) : null
+    if (shown && !panel) menu = null
     // The click layer is the whole picture, the button's corner included: anything narrower leaves that corner blank,
     // and a click there is a throw like any other.
-    const layer = isAiming
-      ? strips(textRows(img)).map((strip, i) => (
-          <Client
-            key={i ? `aim${i}` : 'aim'}
-            module="./aim.tsx"
-            width={total}
-            height={strip.lines.length}
-            props={{ lines: strip.lines, top: strip.top }}
-          />
-        ))
-      : scene
+    const layer = panel
+      ? strips(panel.lines).map((strip, i) => {
+          const end = strip.top + strip.lines.length
+          const hits = panel.hits.filter(h => h.y >= strip.top && h.y < end).map(h => ({ ...h, y: h.y - strip.top }))
+          return (
+            <Client
+              key={i ? `menu${i}` : 'menu'}
+              module="./dialog.tsx"
+              width={total}
+              height={strip.lines.length}
+              props={{ ...panel, lines: strip.lines, hits, top: strip.top }}
+            />
+          )
+        })
+      : isAiming
+        ? strips(textRows(img)).map((strip, i) => (
+            <Client
+              key={i ? `aim${i}` : 'aim'}
+              module="./aim.tsx"
+              width={total}
+              height={strip.lines.length}
+              props={{ lines: strip.lines, top: strip.top }}
+            />
+          ))
+        : scene
     // A static row of sky above and of grass below, outside the picture so they never freeze its feet.
     const hasEdges = edges > 0
     const edge = (y: number) => {

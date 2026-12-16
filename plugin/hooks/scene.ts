@@ -33,6 +33,11 @@ const MOTES = 6
 const MOTE_STEP = CALM_EVERY * 2
 const MOTE_LIFE = ticks(3600)
 const DUST = [0xb5ab99, 0x968d7e, 0x6f685e]
+// A pat's heart, 5 by 4, and how far it floats up in its life.
+const HEART = [0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0]
+const HEART_RED = 0xff5a7a
+const HEART_RISE = 6
+const HEART_LIFE = ticks(1200)
 const ZZZ = [0xffffff, 0xdde4ff, 0xb8c2e0, 0x8c96b4]
 const CONFETTI = [0xff5a5a, 0xffd23f, 0x3fd1ff, 0x7dff6a, 0xd57bff, 0xffffff]
 const Z_GLYPH = [1, 1, 1, 0, 1, 0, 1, 1, 1]
@@ -146,10 +151,10 @@ export type Mood = {
 } | null
 
 export type Particle = {
-  kind: 'dust' | 'spark' | 'z' | 'confetti' | 'twinkle'
+  kind: 'dust' | 'spark' | 'z' | 'confetti' | 'twinkle' | 'heart'
   x: number
   // Pixels from the ground row (negative is up); a spark keeps a random seed here, a Z its actor, and
-  // confetti counts from its owner's head.
+  // confetti and a heart count from their owner's head.
   y: number
   owner?: number
   age: number
@@ -205,6 +210,8 @@ export type Status = {
   sparkle?: number
   // A long turn's campfire: ticks it has burned, and its left column (placed on the first tick).
   camp?: { t: number; x?: number }
+  // The party member whose menu is open: it stands still, facing the viewer.
+  held?: number
 }
 
 export type Happening =
@@ -336,6 +343,25 @@ export const evolve = (s: Status, actor: number, isScreen = false): Status => ({
   ...s,
   idleTicks: 0,
   mood: { kind: 'evolve', t: 0, actor, ...(isScreen ? { isScreen: true as const } : {}) },
+})
+
+// A pat: that one hops once, a heart floating up from its head.
+export const pet = (s: Status, actor: number): Status => ({
+  ...s,
+  actors: s.actors.map((a, i) => (i === actor ? { ...a, roam: { kind: 'skip', left: ticks(400), age: 0 } } : a)),
+  fx: [...s.fx, { kind: 'heart', x: 0, y: 0, owner: actor, age: 0, life: HEART_LIFE }],
+})
+
+// The one whose menu is open stands still facing the viewer, ending any hop it was in.
+const hold = (scene: Scene): Scene => ({
+  ...scene,
+  v: 0,
+  facing: -1,
+  t: scene.t + 1,
+  roam:
+    scene.roam.kind === 'skip' && scene.roam.left > 1
+      ? { ...scene.roam, left: scene.roam.left - 1, age: scene.roam.age + 1 }
+      : { kind: 'idle', left: ticks(1000), age: 0 },
 })
 
 // A wild Pokémon waits just out of sight at a random edge, rustling the grass, before it steps out.
@@ -508,11 +534,13 @@ export function step(
   const camp = s.camp && { t: s.camp.t + 1, x: s.camp.x ?? Math.max(0, Math.round(width / 2) - Math.ceil(FIRE_W / 2)) }
   // The lead stays at its boulder or its digging, the rest roam on (or gather at the campfire).
   let actors = s.actors.map((scene, i) =>
-    isStill || (i === 0 && (s.strength || s.stash !== undefined))
-      ? { ...scene, v: 0, t: scene.t + 1 }
-      : camp
-        ? toSeat(scene, seat(camp.x, i, widths[i] ?? 1, width), widths[i] ?? 1, camp.x + FIRE_W / 2)
-        : advance(scene, width, widths[i] ?? 1, rand, s.isWorking),
+    i === s.held
+      ? hold(scene)
+      : isStill || (i === 0 && (s.strength || s.stash !== undefined))
+        ? { ...scene, v: 0, t: scene.t + 1 }
+        : camp
+          ? toSeat(scene, seat(camp.x, i, widths[i] ?? 1, width), widths[i] ?? 1, camp.x + FIRE_W / 2)
+          : advance(scene, width, widths[i] ?? 1, rand, s.isWorking),
   )
   // Everyone turns to look at the newcomer.
   if (alert > 0 && wild)
@@ -782,17 +810,17 @@ export function wildPlacement(w: Wild, img: Pixels, height: number): Placed {
   return { img: w.facing === 1 ? mirror(img) : img, left: Math.round(w.x), floor: height - 2 - bob - hop }
 }
 
-// Who covers each pixel of the frame last drawn: a party member (or clone) or the wild Pokémon.
-const PARTY = 1
-const WILD_BODY = 2
+// Who covers each pixel of the frame last drawn: the wild Pokémon, or party member i as PARTY + i. A clone is no one's.
+const WILD_BODY = 1
+const PARTY = 2
 let body = new Uint8Array(0)
 let bodyWidth = 0
 
 // Whose pixel (x, y) of the last frame is, the topmost Pokémon painted there.
-export function paintedBy(x: number, y: number): 'party' | 'wild' | null {
+export function paintedBy(x: number, y: number): 'wild' | { party: number } | null {
   if (x < 0 || x >= bodyWidth || y < 0) return null
-  const who = body[y * bodyWidth + x]
-  return who === WILD_BODY ? 'wild' : who === PARTY ? 'party' : null
+  const who = body[y * bodyWidth + x] ?? 0
+  return who === WILD_BODY ? 'wild' : who >= PARTY ? { party: who - PARTY } : null
 }
 
 // Paints `img` with its feet on row `floor`, rows below `clip` left out (sunk into the grass);
@@ -967,15 +995,7 @@ export function frame(
       const rise = Math.min(1, (s.t - born) / EMERGE)
       const sink = Math.round(mini.height * (1 - easeOut(rise)))
       const lift = Math.floor((lead.stride + i * 1.3) / 2) % 2
-      paint(
-        out,
-        dim(dir === 1 ? flipped : mini, night),
-        at - Math.round(mini.width / 2),
-        ground + sink - lift,
-        ground,
-        false,
-        PARTY,
-      )
+      paint(out, dim(dir === 1 ? flipped : mini, night), at - Math.round(mini.width / 2), ground + sink - lift, ground)
     })
   }
 
@@ -1024,7 +1044,7 @@ export function frame(
     if (isWhite) sprite = silhouette(sprite)
     const at: Placed = { img: sprite, left: Math.round(a.x) + p.shake, floor: ground - p.lift + p.sink }
     if (look.ready?.[i] && !isWhite) ready.push({ ...at, seed: i })
-    paint(out, sprite, at.left, at.floor, ground, false, PARTY)
+    paint(out, sprite, at.left, at.floor, ground, false, PARTY + i)
     tops[i] = ground + 1 - sprite.height - p.lift + p.sink
   }
 
@@ -1097,6 +1117,12 @@ export function frame(
           [0, 1],
         ])
           paint(out, dot(SPARK[1] ?? 0xffffff), x + (dx ?? 0), y + (dy ?? 0), ground, true)
+    }
+    if (fx.kind === 'heart') {
+      const a = s.actors[fx.owner ?? 0] ?? lead
+      const w = lefts[fx.owner ?? 0]?.width ?? 0
+      const rise = Math.floor(age * HEART_RISE)
+      paint(out, glyph(HEART, 5, HEART_RED), Math.round(a.x + w / 2) - 2, (tops[fx.owner ?? 0] ?? ground) - 1 - rise)
     }
     if (fx.kind === 'z') {
       const actor = s.actors[fx.y] ?? lead

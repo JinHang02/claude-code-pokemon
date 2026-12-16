@@ -317,6 +317,13 @@ test('with keys, the model owns the text: its 12-letter cap holds, and a new scr
   expect(cmd.menu().typed).toBe('q')
 })
 
+test('a full field takes no more letters: Backspace after one takes off a letter shown, redrawn or not', () => {
+  const d = mount({ lines: LINES, hits: [], keys: { return: 'enter' }, typed: 'abcdefghijkl', max: 12 })
+  d.key({ key: 'm' })
+  d.key({ key: 'backspace' })
+  expect(d.posts).toEqual([{ typed: 'abcdefghijk' }])
+})
+
 test('with keys, Backspace on an empty field still posts the empty text, so the menu can go back', () => {
   const d = mount({ lines: LINES, hits: [], keys: MENU_KEYS })
   d.key({ key: 'backspace' })

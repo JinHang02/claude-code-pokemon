@@ -1,0 +1,455 @@
+// The party menu in the band: a click on one of your own Pokémon opens its menu (fullscreen, no wild Pokémon out),
+// each choice runs the command it stands for and toasts its answer, and the menu closes by a click elsewhere, by itself
+// after a minute without input, or when a prompt is sent.
+import { expect, test } from 'claude-code/testing'
+
+import { BUTTON, PANEL_BG } from '../hooks/dialogs'
+import { MENU_IDLE_MS } from '../hooks/party-menu'
+import { emptySave, xpForLevel } from '../hooks/save'
+import type { Member, Save } from '../hooks/save'
+import type { TextRun } from '../hooks/sprite'
+import { WAKE_MS } from '../hooks/wake'
+import { answerTools, begin, cmd, hourAt, KIT, LIST, member } from './world'
+import type { Net } from './world'
+
+const SLOW = { timeoutMs: 180_000 }
+type Hit = { y: number; x0: number; x1: number; act: unknown }
+type Node = {
+  type?: string
+  props?: Record<string, unknown> & { key?: string; props?: { lines?: TextRun[][]; hits?: Hit[]; top?: number } }
+}
+type Band = {
+  pointer: (e: { type: 'down'; x: number; y: number; button: 'left'; in?: string }) => Promise<void>
+  post: (data: unknown, scope?: { in?: string }) => Promise<void>
+  key: (e: { key: string; in?: string }) => Promise<void>
+  drawn: () => Promise<unknown>
+  redraw: () => Promise<void>
+}
+
+// A sprite whose left half is one colour and right half another, so which way it faces shows.
+const halves = (left: number, right: number) => {
+  const c = (rgb: number) => `${(rgb >> 16) & 255};${(rgb >> 8) & 255};${rgb & 255}`
+  const cell = (rgb: number) => `\x1b[38;2;${c(rgb)}m\x1b[48;2;${c(rgb)}m▀\x1b[0m`
+  return Array.from({ length: 4 }, () => cell(left).repeat(2) + cell(right).repeat(2)).join('\n')
+}
+const hex = (rgb: number) => `#${rgb.toString(16).padStart(6, '0')}`
+const PIKA = [0xff0000, 0xff8000] as const
+const EEVEE = [0x00a000, 0x00ff00] as const
+const RATTATA = [0x0000c0, 0x6060ff] as const
+const CHARMANDER = [0xc000c0, 0xff60ff] as const
+const SPRITE_COLORS = [...PIKA, ...EEVEE, ...RATTATA, ...CHARMANDER].map(hex)
+// Noon, so no night dims the colours.
+const net = (): Net => ({
+  isOnline: true,
+  list: JSON.stringify(LIST),
+  now: hourAt(12),
+  sprites: {
+    pikachu: halves(...PIKA),
+    eevee: halves(...EEVEE),
+    rattata: halves(...RATTATA),
+    charmander: halves(...CHARMANDER),
+    caterpie: halves(0x30c030, 0x30c030),
+  },
+})
+
+const mountAt = ($: { ui: { mount: (t: never) => Promise<unknown> } }, isFullscreen = true, maxRows = 30) =>
+  $.ui.mount({
+    plugin: 'pokemon',
+    surface: 'terminal',
+    component: 'AbovePrompt',
+    props: { hasSurvey: false, isWorking: false, maxRows, bodyColumns: 140 },
+    viewport: { columns: 140, rows: 40, isFullscreen },
+  } as never) as Promise<Band>
+
+async function layers(band: Band): Promise<Node[]> {
+  await band.redraw()
+  const out: Node[] = []
+  const walk = (node: unknown) => {
+    if (typeof node !== 'object' || node === null) return
+    const n = node as Node
+    if (n.type === 'Client' || n.type === 'Raster') out.push(n)
+    else for (const child of Object.values(node)) walk(child)
+  }
+  walk(await band.drawn())
+  return out
+}
+const keys = async (band: Band) => (await layers(band)).map(n => n.props?.key)
+const isMenuOpen = async (band: Band) => (await keys(band)).some(k => /^menu\d*$/.test(k ?? ''))
+// The band's text rows as one Client kind (`aim` or `menu`) draws them, strips put back together.
+async function rowsOf(band: Band, kind: 'aim' | 'menu') {
+  const drawn = (await layers(band)).filter(n => new RegExp(`^${kind}\\d*$`).test(n.props?.key ?? ''))
+  return {
+    lines: drawn.flatMap(n => n.props?.props?.lines ?? []),
+    hits: drawn.flatMap(n => (n.props?.props?.hits ?? []).map(h => ({ ...h, y: h.y + (n.props?.props?.top ?? 0) }))),
+  }
+}
+type Cell = { ch: string; fg: string; bg: string }
+const cells = (lines: TextRun[][]): Cell[][] =>
+  lines.map(row => row.flatMap(([t, fg, bg]) => [...t].map(ch => ({ ch, fg, bg }))))
+const textOf = (lines: TextRun[][]) => cells(lines).map(r => r.map(c => c.ch).join(''))
+// Where `rgb` is first drawn, left to right in the first row that has it.
+function find(lines: TextRun[][], rgb: number): { x: number; y: number } | null {
+  const want = hex(rgb)
+  const grid = cells(lines)
+  for (let y = 0; y < grid.length; y++) {
+    const x = (grid[y] ?? []).findIndex(c => c.fg === want || c.bg === want)
+    if (x >= 0) return { x, y }
+  }
+  return null
+}
+// A cell of plain scenery: no panel, no Pokémon.
+function emptyCell(lines: TextRun[][], hits: Hit[]): { x: number; y: number } {
+  const grid = cells(lines)
+  for (let y = grid.length - 1; y >= 0; y--)
+    for (let x = 0; x < (grid[y]?.length ?? 0); x++) {
+      const c = grid[y]?.[x]
+      const isHit = hits.some(h => h.y === y && x >= h.x0 && x < h.x1)
+      const colors = [c?.fg, c?.bg]
+      if (!isHit && !colors.some(k => [PANEL_BG, BUTTON, ...SPRITE_COLORS].includes(k ?? ''))) return { x, y }
+    }
+  throw new Error('no empty cell')
+}
+async function wake(band: Band) {
+  await band.post({ move: { x: 10, y: 0 } }, { in: 'edge0' })
+  await band.redraw()
+}
+// Wakes the band and clicks the Pokémon drawn in `rgb`.
+async function clickOn(band: Band, rgb: number, clock: { advance: (ms: number) => Promise<void> }) {
+  await wake(band)
+  let at = find((await rowsOf(band, 'aim')).lines, rgb)
+  // Another may stand in front of it: wait for it to walk out.
+  for (let i = 0; i < 40 && !at; i++) {
+    await clock.advance(250)
+    await wake(band)
+    at = find((await rowsOf(band, 'aim')).lines, rgb)
+  }
+  expect(at).not.toBeNull()
+  await band.post({ x: at?.x ?? 0, y: at?.y ?? 0 }, { in: 'aim' })
+  await band.redraw()
+}
+// Clicks the menu's choice labelled `label`, as the person does.
+async function choose(band: Band, label: string) {
+  const { lines, hits } = await rowsOf(band, 'menu')
+  const rows = textOf(lines)
+  const hit = hits.find(h => (rows[h.y] ?? '').slice(h.x0, h.x1).includes(label))
+  expect([label, Boolean(hit)]).toEqual([label, true])
+  await band.pointer({ type: 'down', x: hit?.x0 ?? 0, y: hit?.y ?? 0, button: 'left', in: 'menu' })
+}
+const menuText = async (band: Band) => textOf((await rowsOf(band, 'menu')).lines).join('\n')
+const last = (toasts: string[]) => toasts[toasts.length - 1]
+
+const pair = (extra: Partial<Save> = {}, a: Partial<Member> = {}) => ({
+  ...emptySave(),
+  party: [member('pikachu'), member('eevee', a)],
+  ...extra,
+})
+async function setUp($: never, on: never, saved: Save, maxRows = 30) {
+  const w = await begin($, on, saved, undefined, undefined, net())
+  await cmd($, 'pokemon', 'party')
+  return { w, band: await mountAt($ as never, true, maxRows) }
+}
+
+test('a click on your own Pokémon opens its menu; a click on empty band opens nothing', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  await wake(band)
+  await band.post({ x: 3, y: 0 }, { in: 'aim' })
+  expect(await isMenuOpen(band)).toBe(false)
+  await clickOn(band, EEVEE[0], w.clock)
+  expect(await isMenuOpen(band)).toBe(true)
+  expect(await menuText(band)).toContain('What will you do with EEVEE?')
+})
+
+test('the clicked one stands still facing front while its menu is open', KIT, async ($, on) => {
+  // Alone, so no one walks in front of it.
+  const { w, band } = await setUp($ as never, on as never, { ...emptySave(), party: [member('eevee')] })
+  await clickOn(band, EEVEE[0], w.clock)
+  const where = async () => {
+    const { lines } = await rowsOf(band, 'menu')
+    return { left: find(lines, EEVEE[0])?.x ?? -1, right: find(lines, EEVEE[1])?.x ?? -1 }
+  }
+  const first = await where()
+  // Unmirrored, as drawn: facing the viewer, its left half on the left.
+  expect(first.left).toBeLessThan(first.right)
+  for (let t = 0; t < 5000; t += 250) await w.clock.advance(250)
+  expect(await where()).toEqual(first)
+})
+
+test('a click on empty band closes the menu, a click on another of yours opens its menu', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  await clickOn(band, EEVEE[0], w.clock)
+  let pika = find((await rowsOf(band, 'menu')).lines, PIKA[0])
+  // The panel may cover it a moment: it walks on.
+  for (let i = 0; i < 40 && !pika; i++) {
+    await w.clock.advance(250)
+    pika = find((await rowsOf(band, 'menu')).lines, PIKA[0])
+  }
+  await band.pointer({ type: 'down', x: pika?.x ?? 0, y: pika?.y ?? 0, button: 'left', in: 'menu' })
+  expect(await menuText(band)).toContain('What will you do with PIKACHU?')
+  const { lines, hits } = await rowsOf(band, 'menu')
+  // A click on the panel itself, past its choices (one gives it the keys), keeps it open.
+  const corner = textOf(lines).findIndex(r => r.includes('┌'))
+  const x = textOf(lines)[corner]?.indexOf('┌') ?? 0
+  await band.pointer({ type: 'down', x: x + 1, y: corner, button: 'left', in: 'menu' })
+  expect(await menuText(band)).toContain('What will you do with PIKACHU?')
+  const empty = emptyCell(lines, hits)
+  await band.pointer({ type: 'down', x: empty.x, y: empty.y, button: 'left', in: 'menu' })
+  expect(await isMenuOpen(band)).toBe(false)
+  await clickOn(band, EEVEE[0], w.clock)
+  await band.post({ x: 3, y: 0 }, { in: 'edge0' })
+  expect(await isMenuOpen(band)).toBe(false)
+})
+
+// The sprites are sized to leave the scene taller than any panel on a band short enough for its narrow layout, so the
+// band seldom has to grow; on the shortest band with strips every screen opens.
+test('on the shortest band with strips every screen of the menu opens, within the band', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair({ box: [member('rattata')] }), 11)
+  const height = async () =>
+    (await layers(band))
+      .filter(n => !['region', 'shop'].includes(n.props?.key ?? ''))
+      .reduce((sum, n) => sum + Number(n.props?.height ?? n.props?.rows), 0)
+  const closed = await height()
+  expect(closed).toBeLessThanOrEqual(11)
+  for (const screen of ['SUMMARY', 'ITEM', 'EVOLVE', 'SWAP W/ PC', 'NICKNAME', 'MOVE TO PC', 'RELEASE']) {
+    await clickOn(band, EEVEE[0], w.clock)
+    if (!(await menuText(band)).includes(screen)) continue
+    await choose(band, screen)
+    expect([screen, await isMenuOpen(band)]).toEqual([screen, true])
+    expect(await height()).toBeLessThanOrEqual(11)
+    await band.post({ x: 3, y: 0 }, { in: 'edge0' })
+  }
+  expect(await isMenuOpen(band)).toBe(false)
+  expect(await height()).toBe(closed)
+})
+
+// Two of a kind: the menu acts on one, the command on the other, and both answer alike.
+const twins = (extra: Partial<Save> = {}, a: Partial<Member> = {}) => {
+  const [e1, e2] = [member('eevee', a), member('eevee', a)]
+  return { e1, e2, saved: { ...emptySave(), party: [member('pikachu'), e1, e2], ...extra } as Save }
+}
+// Opens the menu on one of the green twins, and says which one it was by what the action changed.
+async function menuOnTwin(band: Band, w: { clock: { advance: (ms: number) => Promise<void> } }) {
+  await clickOn(band, EEVEE[0], w.clock)
+  expect(await isMenuOpen(band)).toBe(true)
+}
+const eevees = (w: { saveNow: () => Save }) => w.saveNow().party.filter(m => m.species === 'eevee')
+
+test('MOVE TO PC and RELEASE answer as /pokemon deposit and release do', SLOW, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, twins().saved)
+  await menuOnTwin(band, w)
+  await choose(band, 'MOVE TO PC')
+  await choose(band, 'YES, MOVE IT')
+  expect(eevees(w)).toHaveLength(1)
+  expect(await isMenuOpen(band)).toBe(false)
+  const viaMenu = last(w.toasts)
+  expect(viaMenu).toBe(await cmd($, 'pokemon', `deposit id ${eevees(w)[0]?.id}`))
+  expect(viaMenu).toBe('Eevee (Lv 1) went into the PC box.')
+  for (const m of w.saveNow().box ?? []) await cmd($, 'pokemon', `add id ${m.id}`)
+  await menuOnTwin(band, w)
+  await choose(band, 'RELEASE')
+  await choose(band, 'YES')
+  expect(eevees(w)).toHaveLength(1)
+  const released = last(w.toasts)
+  expect(released).toBe(await cmd($, 'pokemon', `release id ${eevees(w)[0]?.id}`))
+  expect(released).toBe('Bye bye, Eevee (Lv 1, party)! It went back to the wild.')
+})
+
+test('LEAD answers as /pokemon <name> does', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  const eevee = w.saveNow().party[1]
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'LEAD')
+  expect(w.saveNow().party[0]?.id).toBe(eevee?.id)
+  expect(last(w.toasts)).toBe(await cmd($, 'pokemon', `id ${eevee?.id}`))
+})
+
+test('ITEM gives a stone that evolves it, refuses one it cannot use, and takes what it holds', SLOW, async ($, on) => {
+  answerTools(on)
+  const { saved } = twins({ bag: { 'water-stone': 2, 'fire-stone': 2, 'soothe-bell': 1 } }, { gender: 'male' })
+  const { w, band } = await setUp($ as never, on as never, saved)
+  for (let i = 0; i < 40 && !eevees(w).every(m => m.next); i++) await w.clock.advance(250)
+  // Fire first: refused, and it stays in the Bag.
+  await menuOnTwin(band, w)
+  await choose(band, 'ITEM')
+  await choose(band, 'Fire Stone')
+  const refused = last(w.toasts)
+  expect(refused).toBe("Eevee can't use a Fire Stone.")
+  expect(w.saveNow().bag?.['fire-stone']).toBe(2)
+  const twin = w.saveNow().party[2]
+  expect(await cmd($, 'pokemon', `give fire-stone id ${twin?.id}`)).toBe(refused)
+  // A hold item, then TAKE it back.
+  await menuOnTwin(band, w)
+  await choose(band, 'ITEM')
+  await choose(band, 'Soothe Bell')
+  expect(last(w.toasts)).toBe('Eevee is now holding a Soothe Bell.')
+  await menuOnTwin(band, w)
+  await choose(band, 'ITEM')
+  await choose(band, 'TAKE Soothe Bell')
+  expect(last(w.toasts)).toBe("Eevee's Soothe Bell went back to your Bag.")
+  // A Water Stone evolves it, as the command does.
+  await menuOnTwin(band, w)
+  await choose(band, 'ITEM')
+  expect(await menuText(band)).toContain('→ Vaporeon')
+  await choose(band, 'Water Stone')
+  for (let i = 0; i < 40 && !w.saveNow().party.some(m => m.species === 'vaporeon'); i++) await w.clock.advance(250)
+  // Told once: the animation's own toast says it, as for /pokemon give.
+  expect(w.toasts.filter(t => /Eevee evolved into Vaporeon!/.test(t))).toHaveLength(1)
+})
+
+test('EVOLVE stops and restarts evolving as /pokemon everstone does', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair({ evolution: 'manual' }))
+  for (let i = 0; i < 40 && !w.saveNow().party[1]?.next; i++) await w.clock.advance(250)
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'EVOLVE')
+  await choose(band, 'STOP EVOLVING')
+  expect(last(w.toasts)).toBe("Eevee holds an everstone: it won't evolve.")
+  expect(w.saveNow().party[1]?.heldItem).toBe('everstone')
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'EVOLVE')
+  await choose(band, 'LET IT EVOLVE AGAIN')
+  expect(last(w.toasts)).toBe('Eevee dropped its everstone and can evolve again.')
+})
+
+test('EVOLVE INTO … NOW evolves one that is ready, even one whose id reads like a level', SLOW, async ($, on) => {
+  answerTools(on)
+  const ready = member('charmander', { id: 'lv123456', xp: xpForLevel(16) })
+  const saved = { ...emptySave(), evolution: 'manual', party: [member('pikachu'), ready] } as Save
+  const { w, band } = await setUp($ as never, on as never, saved)
+  for (let i = 0; i < 80 && !w.toasts.some(t => /ready to evolve/.test(t)); i++) await w.clock.advance(250)
+  await clickOn(band, CHARMANDER[0], w.clock)
+  await choose(band, 'EVOLVE')
+  await choose(band, 'EVOLVE INTO CHARMELEON NOW')
+  for (let i = 0; i < 40 && w.saveNow().party[1]?.species !== 'charmeleon'; i++) await w.clock.advance(250)
+  expect(w.saveNow().party[1]?.species).toBe('charmeleon')
+  expect(w.toasts.filter(t => /Charmander evolved into Charmeleon!/.test(t))).toHaveLength(1)
+})
+
+test('SWAP W/ PC swaps it for a boxed one, and the band draws the new one', KIT, async ($, on) => {
+  const boxed = member('rattata')
+  const { w, band } = await setUp($ as never, on as never, pair({ box: [boxed] }))
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'SWAP W/ PC')
+  await choose(band, 'Rattata')
+  expect(last(w.toasts)).toBe('Eevee went to the PC box, and Rattata joined the party!')
+  expect(w.saveNow().party[1]?.id).toBe(boxed.id)
+  expect(await isMenuOpen(band)).toBe(false)
+  const { lines } = await rowsOf(band, 'aim')
+  expect(find(lines, RATTATA[0])).not.toBeNull()
+  expect(find(lines, EEVEE[0])).toBeNull()
+})
+
+test(
+  'a letter past the nickname limit is not taken, so Backspace then takes off a letter shown',
+  KIT,
+  async ($, on) => {
+    const { w, band } = await setUp($ as never, on as never, pair())
+    await clickOn(band, EEVEE[0], w.clock)
+    await choose(band, 'NICKNAME')
+    for (const key of [...'abcdefghijklm']) await band.key({ key, in: 'menu' })
+    expect(await menuText(band)).toContain('abcdefghijkl▏')
+    await band.key({ key: 'backspace', in: 'menu' })
+    expect(await menuText(band)).toContain('abcdefghijk▏')
+  },
+)
+
+test('NICKNAME names it as /pokemon nickname does', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'NICKNAME')
+  for (const key of ['S', 'p', 'a', 'r', 'k', 'y']) await band.key({ key, in: 'menu' })
+  expect(await menuText(band)).toContain('Sparky')
+  await band.key({ key: 'return', in: 'menu' })
+  expect(last(w.toasts)).toBe('Eevee is now called Sparky.')
+  expect(w.saveNow().party[1]?.nickname).toBe('Sparky')
+})
+
+test('PET makes it happy and writes nothing', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  const before = JSON.stringify(w.saveNow())
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'PET')
+  expect(last(w.toasts)).toBe('Eevee looks happy!')
+  expect(JSON.stringify(w.saveNow())).toBe(before)
+  expect(await isMenuOpen(band)).toBe(false)
+})
+
+test('a Pokémon another window released answers not found, and the menu closes', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'MOVE TO PC')
+  const s = w.saveNow()
+  w.store.set('save', { ...s, party: s.party.slice(0, 1) })
+  await choose(band, 'YES, MOVE IT')
+  expect(last(w.toasts)).toBe('No Pokémon with that id in your party.')
+  expect(await isMenuOpen(band)).toBe(false)
+})
+
+test('with a wild Pokémon out a click throws a ball and opens no menu', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  expect(await cmd($, 'pokemon-play', 'wild caterpie')).toMatch(/wanders by/)
+  let isAimable = false
+  for (let i = 0; i < 300 && !isAimable; i++) {
+    await w.clock.advance(50)
+    isAimable = (await keys(band)).includes('aim')
+  }
+  expect(isAimable).toBe(true)
+  const at = find((await rowsOf(band, 'aim')).lines, EEVEE[0])
+  await band.post({ x: at?.x ?? 0, y: at?.y ?? 0 }, { in: 'aim' })
+  // A ball in flight: the band is pixel art until it lands.
+  expect(await keys(band)).toEqual(['edge0', 'scene', 'edge1'])
+})
+
+test('a minute without input closes the menu, and the band sleeps 2 s later', SLOW, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  await clickOn(band, EEVEE[0], w.clock)
+  for (let t = 0; t < MENU_IDLE_MS - 1000; t += 1000) await w.clock.advance(1000)
+  expect(await isMenuOpen(band)).toBe(true)
+  for (let t = 0; t < 2000; t += 250) await w.clock.advance(250)
+  expect(await isMenuOpen(band)).toBe(false)
+  expect(await keys(band)).toContain('aim')
+  for (let t = 0; t < WAKE_MS + 250; t += 250) await w.clock.advance(250)
+  expect(await keys(band)).toContain('scene')
+})
+
+test('a prompt sent closes the menu', KIT, async ($, on) => {
+  on('prompt.submit', async (_$, e) => ({ text: e.text }))
+  const { w, band } = await setUp($ as never, on as never, pair())
+  await clickOn(band, EEVEE[0], w.clock)
+  await $.prompt.submit({ text: 'hi' } as never)
+  expect(await isMenuOpen(band)).toBe(false)
+})
+
+test('no wild visitor comes while a menu is open', SLOW, async ($, on) => {
+  on('turn.start', async (_$, e) => ({ turnId: (e as { turnId: string }).turnId }))
+  const { w, band } = await setUp($ as never, on as never, pair())
+  const appeared = () => w.toasts.filter(t => /A wild .+ appeared!$/.test(t))
+  // Claude at work keeps the party from dozing off, which would hold visitors back too.
+  await $.turn.start({ text: 'hi', turnId: 'm1' } as never)
+  await clickOn(band, EEVEE[0], w.clock)
+  // Past the first visitor's time, the menu kept open by the pointer.
+  for (let t = 0; t < 11 * 60_000; t += 30_000) {
+    await band.post({ act: { hover: 0 } }, { in: 'menu' })
+    await w.clock.advance(30_000)
+  }
+  expect(await isMenuOpen(band)).toBe(true)
+  expect(appeared()).toEqual([])
+  await choose(band, 'CANCEL')
+  for (let i = 0; i < 40 && !appeared().length; i++) await w.clock.advance(250)
+  expect(appeared()).toHaveLength(1)
+})
+
+test('a click on a dozing Pokémon wakes the party as any click does, and opens its menu', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  expect(await cmd($, 'pokemon-play', 'sleep')).toBeDefined()
+  await w.clock.advance(500)
+  await wake(band)
+  // Asleep, it is drawn dimmer.
+  const DOZING = 0x008000
+  const lines = async () => (await rowsOf(band, (await isMenuOpen(band)) ? 'menu' : 'aim')).lines
+  const at = find(await lines(), DOZING)
+  expect(at).not.toBeNull()
+  expect(find(await lines(), EEVEE[0])).toBeNull()
+  await band.post({ x: at?.x ?? 0, y: at?.y ?? 0 }, { in: 'aim' })
+  await w.clock.advance(500)
+  expect(await isMenuOpen(band)).toBe(true)
+  expect(find(await lines(), EEVEE[0])).not.toBeNull()
+})

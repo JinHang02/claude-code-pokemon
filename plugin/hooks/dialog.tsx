@@ -37,7 +37,15 @@ const Dialog: ClientModule<Props, State> = (p, s) => {
       if (pick !== undefined) s.post({ act: { hover: pick } })
       return
     }
-    if (hit && e.type === 'down' && e.button === 'left') s.post({ act: hit.act })
+    if (e.type !== 'down' || e.button !== 'left') return
+    if (hit) s.post({ act: hit.act })
+    // The menu's band past its panel: a click there closes it, or opens another Pokémon's menu.
+    else if (p.keys) {
+      const top = p.top ?? 0
+      const b = p.box
+      if (b && e.x >= b.x0 && e.x < b.x1 && e.y + top >= b.y0 && e.y + top < b.y1) return
+      s.post(e.fine ? { x: e.x, y: e.y + top, fine: { x: e.fine.x, y: e.fine.y + top } } : { x: e.x, y: e.y + top })
+    }
   })
   s.onKey(e => {
     const isChord = Boolean(e.ctrl || e.meta)
@@ -55,7 +63,8 @@ const Dialog: ClientModule<Props, State> = (p, s) => {
       return s.post({ typed })
     }
     const ch = typedBy(e)
-    if (ch === null) return
+    // A letter the field won't take is not kept either, or a Backspace after it would seem to do nothing.
+    if (ch === null || [...typed].length >= (p.max ?? Infinity)) return
     typed += ch
     if (!p.keys) keep()
     s.post({ typed })

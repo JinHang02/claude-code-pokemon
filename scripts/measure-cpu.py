@@ -10,6 +10,8 @@ sample the %cpu of claude and its descendants every 2 s, optionally drive the mo
 --raw    saves everything claude printed to FILE, to see what the band showed.
 --click  writes an SGR mouse press and release at COL,ROW once, after the warm-up (1 s later with --hover, once the
          moves have woken the band).
+--open-menu ROW  during the warm-up, from 5 s in, wakes the band (a move on --row) and clicks row ROW at columns
+         swept across it until a party menu shows ("What will you do"), so the span measures the menu open.
 It runs on scripts/cpu-fixture.json: the dev store (plugins/store/pokemon_inline-*.json, what `--plugin-dir` uses) is
 backed up, swapped for the fixture, and restored byte for byte when the run ends or is interrupted. Never runs past 110 s."""
 import argparse, fcntl, glob, hashlib, json, os, pty, select, signal, struct, subprocess, sys, termios, time
@@ -23,6 +25,7 @@ ap.add_argument('--hover-ms', type=float, default=500)
 ap.add_argument('--click', metavar='COL,ROW')
 ap.add_argument('--row', type=int, default=20)
 ap.add_argument('--raw')
+ap.add_argument('--open-menu', type=int, metavar='ROW')
 a = ap.parse_args()
 if a.warm + a.span > 100:
     sys.exit('warm + span must be at most 100 s')
@@ -129,6 +132,7 @@ try:
     samples, bytes_at, total = [], [], 0
     next_sample, next_hover, clicked = sample_from, sample_from, not a.click
     click_at, every, moves = sample_from + (1 if a.hover else 0), max(0.01, a.hover_ms / 1000), 0
+    opened, tail, next_try, sweep = None, b'', start + 5, 0
     while time.time() < min(sample_to, start + 110):
         r, _, _ = select.select([fd], [], [], min(0.1, every))
         if r:
@@ -141,7 +145,19 @@ try:
                 raw.write(data)
             if b'\x1b[6n' in data:  # the cursor-position query: answer or the TUI waits
                 os.write(fd, b'\x1b[45;1R')
+            tail = (tail + data)[-8192:]
         now = time.time()
+        if a.open_menu and opened is None:
+            if b'What will you do' in tail:
+                opened = now - start
+            elif next_try <= now < sample_from:
+                col = 2 + (sweep * 3) % 137
+                os.write(fd, f'\x1b[<35;{70 + sweep % 2};{a.row}M'.encode())  # a move on a strip wakes the band
+                time.sleep(0.15)
+                os.write(fd, f'\x1b[<0;{col};{a.open_menu}M'.encode())
+                time.sleep(0.05)
+                os.write(fd, f'\x1b[<0;{col};{a.open_menu}m'.encode())
+                sweep, next_try = sweep + 1, now + 0.4
         if now >= next_sample:
             samples.append(tree(pid)[0])
             bytes_at.append(total)
@@ -187,4 +203,5 @@ finally:
 if not samples:
     sys.exit(f'{a.label}: no samples (claude ended after {total} bytes)')
 rate = (bytes_at[-1] - bytes_at[0]) / max(1, 2 * (len(bytes_at) - 1))
-print(f'{a.label}: n={len(samples)} mean={sum(samples) / len(samples):.2f}% min={min(samples):.1f} max={max(samples):.1f} out={rate:.0f} B/s' + (f' moves={moves}' if a.hover else ''))
+menu = '' if not a.open_menu else f' menu-opened-at={opened:.1f}s' if opened is not None else ' MENU NEVER OPENED'
+print(f'{a.label}: n={len(samples)} mean={sum(samples) / len(samples):.2f}% min={min(samples):.1f} max={max(samples):.1f} out={rate:.0f} B/s' + (f' moves={moves}' if a.hover else '') + menu)

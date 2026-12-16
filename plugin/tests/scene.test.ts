@@ -18,6 +18,7 @@ import {
   keepRustleAtEdge,
   newScene,
   paintedBy,
+  pet,
   phaseAt,
   pose,
   react,
@@ -252,7 +253,7 @@ test('an evolving Pokémon is drawn in front of the lead, which is back in front
   const after = frame(end, [wide, fresh], W, ROWS)
   expect(count(after, 0xabcdef)).toBe(24)
   expect(count(after, 0x2468ac)).toBe(0)
-  expect(paintedBy(12, after.height - 3)).toBe('party')
+  expect(paintedBy(12, after.height - 3)).toEqual({ party: 0 })
 })
 
 test('an evolution is never cut short by a faint, hop or cheer', () => {
@@ -580,7 +581,7 @@ test('the last frame says whose each pixel is: a party member in front of the wi
   const wildImg = { pixels: Array<number>(16).fill(0x00ffff), width: 4, height: 4 }
   const w = { x: 10, facing: -1 as const, stride: 0, pause: 1, hasPaused: true, rustle: 0 }
   frame({ ...still, wild: w }, [SPRITE], W, ROWS, { phase: 'day', wild: wildImg })
-  expect(paintedBy(11, H - 3)).toBe('party')
+  expect(paintedBy(11, H - 3)).toEqual({ party: 0 })
   const away: Status = { ...still, actors: [{ ...newScene(40), roam: idle }], wild: w }
   frame(away, [SPRITE], W, ROWS, { phase: 'day', wild: wildImg })
   expect(paintedBy(11, H - 3)).toBe('wild')
@@ -687,4 +688,62 @@ test("a ready Pokémon's motes keep out of the ₽ button's corner, and away whi
       frame(s, [SPRITE, SPRITE], W, ROWS, look).pixels,
     )
   }
+})
+
+test('each party pixel says which member it is, the one in front where they overlap', () => {
+  const s: Status = {
+    ...still,
+    actors: [
+      { ...newScene(10), roam: idle },
+      { ...newScene(30), roam: idle },
+    ],
+  }
+  frame(s, [SPRITE, OTHER], W, ROWS)
+  expect(paintedBy(11, H - 3)).toEqual({ party: 0 })
+  expect(paintedBy(31, H - 3)).toEqual({ party: 1 })
+  // The lead is drawn last, in front.
+  frame(
+    {
+      ...s,
+      actors: [
+        { ...newScene(10), roam: idle },
+        { ...newScene(11), roam: idle },
+      ],
+    },
+    [SPRITE, OTHER],
+    W,
+    ROWS,
+  )
+  expect(paintedBy(12, H - 3)).toEqual({ party: 0 })
+  expect(paintedBy(14, H - 3)).toEqual({ party: 1 })
+})
+
+test('the one held for its menu stands still facing front, the others walk on', () => {
+  const s: Status = {
+    ...still,
+    held: 0,
+    actors: [
+      { ...newScene(10), facing: 1, roam: walk, v: 0.25 },
+      { ...newScene(30), facing: 1, roam: walk },
+    ],
+  }
+  const after = run(s, 40, [SPRITE.width, SPRITE.width])
+  expect(after.actors[0]).toMatchObject({ x: 10, v: 0, facing: -1 })
+  expect(after.actors[1]?.x).toBeGreaterThan(30)
+})
+
+test('a pat makes that one hop once with a heart floating up, and nothing else changes', () => {
+  const s: Status = { ...still, held: 0 }
+  const petted = pet(s, 0)
+  expect(petted.fx.map(p => p.kind)).toEqual(['heart'])
+  expect(isCalm(petted)).toBe(false)
+  const RED_HEART = 0xff5a7a
+  const lifts = Array.from({ length: 10 }, (_, n) => spriteTop(run(petted, n)))
+  expect(Math.min(...lifts)).toBeLessThan(spriteTop(s))
+  expect(count(frame(run(petted, 3), [SPRITE], W, ROWS), RED_HEART)).toBeGreaterThan(0)
+  // Over: still again, the heart gone.
+  const later = run(petted, 60)
+  expect(spriteTop(later)).toBe(spriteTop(s))
+  expect(later.fx).toEqual([])
+  expect(isCalm(later)).toBe(true)
 })
