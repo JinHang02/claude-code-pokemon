@@ -17,12 +17,14 @@ This file is the source of truth for what the plugin does. Every feature, fix an
   returns the keys to the prompt. The menu closes on `x`, a click on empty band, 60 seconds idle or the next prompt or
   slash command.
 - While a wild Pokémon is out, clicks throw a ball as before and no menu opens.
-- `/pokemon nickname <pokémon> [name]` names one of yours; no name clears it. 12 characters at most, letters, digits,
-  `'` `-` `.`, no spaces, at least one letter; never a species, an item, a word `/pokemon` reads, or a name another of
-  yours has. `/pokemon party` and `box` show `Sparky (Pikachu)`, every command accepts a nickname, and messages use it.
-  Every `/pokemon` command works as before.
-- CPU, per core, measured with `scripts/measure-cpu.py`: mouse away is unchanged from before; hovering or a menu open
-  is about 10% in a calm scene. A busy dusk scene measured about 16% and is being worked on, so no ceiling is promised.
+- `/pokemon nickname <pokémon> [name]` names one of yours; no name clears it. 12 characters at most, one word of
+  letters, digits, `'` `.` (no spaces or hyphens), at least one letter; never a species, an item, a word `/pokemon`
+  reads, or a name another of yours has. `/pokemon party` and `box` show `Sparky (Pikachu)`, every command accepts a
+  nickname, and messages use it. Every `/pokemon` command works as before.
+- In fullscreen the band is 2 rows taller: a strip of sky above the scene and grass below. While the band is awake
+  (hovered, or a menu open) it redraws at 2.5 frames a second, so the Pokémon walk more slowly then.
+- CPU, per core, measured with `scripts/measure-cpu.py` against a mouse-away run in the same minutes: mouse away is
+  unchanged from before; hovering adds about 3 points and a menu open about 0 (measured at night).
 - Limitation: an older version of the mod reading a save with nicknames ignores them and drops them on its next save.
 
 ## [1.10.0] - 2026-11-25

@@ -377,7 +377,7 @@ In Claude Code's fullscreen mode, move the mouse over the band and it wakes. Cli
 - **SUMMARY:** level and XP to go, time together, held item, how it evolves, its number and types.
 - **ITEM:** give it something from your Bag, or take its item back.
 - **PET:** a pat. It likes that.
-- **EVOLVE:** shown when it's ready. Pick the branch if there's more than one.
+- **EVOLVE:** shown for any Pokémon that can evolve. When it's ready it's gold: pick the branch if there's more than one. Otherwise it says how it evolves, and stops or restarts evolving with an Everstone.
 - **LEAD:** make it your lead. Not shown for the lead itself.
 - **SWAP W/ PC:** trade places with a Pokémon from your box. Type to filter the list.
 - **NICKNAME:** type a name, 12 characters at most.
@@ -390,7 +390,7 @@ Mouse first: after the click that opened it, click the panel once to give it the
 
 While a wild Pokémon is out, a click throws a ball as before and no menu opens.
 
-Nicknames: `/pokemon nickname <pokémon> [name]` does the same by typing; no name clears it. A nickname uses letters, digits, `'`, `-` and `.`, with no spaces, and needs a letter. It can't be a species, an item or a word `/pokemon` reads itself, and no two of yours share one. `/pokemon party` and `box` show `Sparky (Pikachu)`, every command takes the nickname, and messages use it.
+Nicknames: `/pokemon nickname <pokémon> [name]` does the same by typing; no name clears it. A nickname is one word of letters and digits, with `'` or `.` if you like, and needs a letter. It can't be a species, an item or a word `/pokemon` reads itself, and no two of yours share one. `/pokemon party` and `box` show `Sparky (Pikachu)`, every command takes the nickname, and messages use it.
 
 ## Commands
 
@@ -417,7 +417,7 @@ Nicknames: `/pokemon nickname <pokémon> [name]` does the same by typing; no nam
 | `/pokemon choose <starter>`             | Take one of the starters on offer, as a click on its Poké Ball does                                                                                                                                                                                                                         |
 | `/pokemon keep`                         | Keep a save from before regions, as **Keep my save** does                                                                                                                                                                                                                                   |
 | `/pokemon fresh [yes\|no]`              | Start a save from before regions fresh: it asks first; `yes` wipes it, `no` goes back                                                                                                                                                                                                       |
-| `/pokemon nickname <name> [new]`        | Name one of yours (12 characters; letters, digits, `'` `-` `.`). No new name clears it. The party menu's NICKNAME does the same by clicking                                                                                                                                                 |
+| `/pokemon nickname <name> [new]`        | Name one of yours (12 characters; one word of letters, digits, `'` `.`). No new name clears it. The party menu's NICKNAME does the same by clicking                                                                                                                                         |
 | `/pokemon bag`                          | Your items by tab, your ₽, and who holds what                                                                                                                                                                                                                                               |
 | `/pokemon give <item> <name> [into]`    | Give an item (spaces or hyphens in its name, either order): a stone or trade item evolves it, a hold item is held, a Rare Candy is one level. A regional form is taken only when named (`give thunder-stone pikachu alolan raichu`) or chosen with `/pokemon region`                        |
 | `/pokemon take <name>`                  | Put its held item back in your Bag. Looks in the party, then the PC box; of several, the only holder, else it asks which                                                                                                                                                                    |
@@ -555,7 +555,7 @@ Commands Claude runs through its shell tool: test runners like <code>pytest</cod
 - **Clicks need Claude Code's fullscreen mode** (`/config`, or `"tui": "fullscreen"` in settings): throwing Poké Balls, the ₽ button and the Mart. Without it, `/pokemon mart` shows the Mart and `/pokemon buy` shops, and the band's screens take `/pokemon choose`, `keep`, `fresh` and `restart yes`.
 - **The party menu needs fullscreen mode too.** Without it, `/pokemon nickname`, `evolve`, `give`, `deposit` and `release` do the same by typing.
 - **Pixel-exact aim** needs a terminal that says where in a cell you clicked: kitty, Ghostty, iTerm2, WezTerm and foot do. Elsewhere, and through tmux, a click counts both pixels of the cell.
-- **More CPU while the mouse is over the band:** hovering, or a menu open, costs about 10% of a core in a calm scene, against about 3 to 4% with the mouse away (a busy dusk scene measured about 16%). Move the mouse off the band and it drops back.
+- **The Pokémon walk more slowly while the mouse is over the band:** in fullscreen the band is 2 rows taller (sky above, grass below), and while it's awake, hovered or with a menu open, it redraws at 2.5 frames a second. That keeps the cost low: hovering adds about 3 points of a core over mouse away, and a menu open about 0 (measured at night). Move the mouse off the band and it goes back to normal.
 - **More CPU while you can aim:** for the half minute or so a wild Pokémon can be aimed at, the band costs about 20 to 35% CPU against about 10%.
 - **No Gen 9:** the Pokémon end at Gen 8 (Enamorus), and Gen 9 items (the Gimmighoul Coin, Syrupy Apple, the Teacups...) aren't sold.
 - **Some evolutions keep a level:** 17 that need a move, steps or a battle in the games go by level ([FAQ](#faq)), and a Pokémon holding a level-up item, or Mantyke, evolves within a minute rather than at the level-up itself.

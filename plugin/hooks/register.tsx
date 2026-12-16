@@ -1001,7 +1001,10 @@ async function nicknameCommand($: EngineInterface, args: string): Promise<string
   if (!words.length) return 'Whose? /pokemon nickname <pokémon> <name>'
   // A query naming one by its nickname is that whole query; else the last word is the new name.
   const whole = pickIn(save, words.join(' '), ['party', 'box'], 'nickname ')
-  const named = typeof whole === 'string' && words.length > 1
+  // A last word that names no one by itself (`.`, `shiny`, `lv5`) is a name too, for its rule to refuse: only no name
+  // at all clears.
+  const isModifier = /^(?:shiny|lv\d*|level\d*)?$/.test(slug(words[words.length - 1] ?? ''))
+  const named = words.length > 1 && (typeof whole === 'string' || isModifier)
   const spot = named ? pickIn(save, words.slice(0, -1).join(' '), ['party', 'box'], 'nickname ') : whole
   if (typeof spot === 'string') return spot
   return setNickname($, spot.member.id, named ? (words[words.length - 1] ?? '') : '')

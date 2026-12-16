@@ -53,7 +53,7 @@ test('/pokemon nickname sets, refuses with a reason, and clears', KIT, async ($,
   const w = await begin($, on, { ...emptySave(), party: [a, b] } as Save)
   const nick = (args: string) => cmd($, 'pokemon', `nickname ${args}`)
   expect(await nick('eevee Abcdefghijklm')).toBe('A nickname is at most 12 characters.')
-  expect(nicknameError(w.saveNow(), a, 'a b', [])).toContain('no spaces')
+  expect(nicknameError(w.saveNow(), a, 'a b', [])).toContain('one word')
   expect(await nick('eevee pikachu')).toBe('"pikachu" is a species name.')
   expect(await nick('eevee box')).toBe('"box" is a command word. Pick another name.')
   expect(await nick('eevee id')).toBe('"id" is a command word. Pick another name.')
@@ -61,8 +61,32 @@ test('/pokemon nickname sets, refuses with a reason, and clears', KIT, async ($,
   expect(w.saveNow().party[0]?.nickname).toBeUndefined()
   expect(await nick('eevee Bolt')).toBe('Eevee is now called Bolt.')
   expect(w.saveNow().party[0]?.nickname).toBe('Bolt')
+  // A last word that names no one by itself is a name, refused, never a clear.
+  expect(await nick('bolt .')).toBe('A nickname needs a letter.')
   expect(await nick('bolt')).toBe('Eevee has no nickname now.')
   expect(w.saveNow().party[0]?.nickname).toBeUndefined()
+})
+
+test(
+  '/pokemon nickname on a shiny one with shiny last refuses the word, and keeps the nickname',
+  KIT,
+  async ($, on) => {
+    const w = await begin($, on, {
+      ...emptySave(),
+      party: [member('eevee', { isShiny: true, nickname: 'Bolt' })],
+    } as Save)
+    expect(await cmd($, 'pokemon', 'nickname bolt shiny')).toBe('"shiny" is a command word. Pick another name.')
+    expect(w.saveNow().party[0]?.nickname).toBe('Bolt')
+  },
+)
+
+test('a nickname is one lookup word, so a command reads it back as that one', KIT, async ($, on) => {
+  const a = member('eevee')
+  const w = await begin($, on, { ...emptySave(), party: [a] } as Save)
+  for (const bad of ['Id-Card', 'Shiny-Bolt', 'Eevee-2', '-'])
+    expect(nicknameError(w.saveNow(), a, bad, ['eevee'])).toBe(
+      "A nickname is one word: letters and digits, with ' or . if you like.",
+    )
 })
 
 test('an old save with no nicknames loads and reads unchanged', KIT, async ($, on) => {
@@ -76,7 +100,7 @@ test('a nickname needs a letter, and cannot spell another name once punctuation 
   const [a, b] = [member('eevee'), member('pikachu')]
   const w = await begin($, on, { ...emptySave(), party: [a, b] } as Save)
   const nick = (who: string, name: string) => cmd($, 'pokemon', `nickname ${who} ${name}`)
-  for (const bad of ['.', "'", '-', '2', 'Rare-Candy'])
+  for (const bad of ['.', "'", '2', 'Protector'])
     expect(nicknameError(w.saveNow(), a, bad, ['eevee'])).toMatch(/needs a letter|item name/)
   expect(await nick('eevee', 'A.B')).toBe('Eevee is now called A.B.')
   expect(await nick('pikachu', 'AB')).toBe('Another of your Pokémon is already called AB.')
