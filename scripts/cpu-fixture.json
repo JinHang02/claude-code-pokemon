@@ -1,0 +1,49 @@
+{
+  "save": {
+    "party": [
+      {
+        "id": "cpufix01",
+        "species": "charmander",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 2,
+        "evolutions": 0,
+        "next": [{ "species": "charmeleon", "way": { "kind": "level", "level": 16 } }],
+        "gender": "male",
+        "isCaught": true
+      },
+      {
+        "id": "cpufix02",
+        "species": "squirtle",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 2,
+        "evolutions": 0,
+        "next": [{ "species": "wartortle", "way": { "kind": "level", "level": 16 } }],
+        "gender": "female",
+        "isCaught": true
+      },
+      {
+        "id": "cpufix03",
+        "species": "bulbasaur",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 2,
+        "evolutions": 0,
+        "next": [{ "species": "ivysaur", "way": { "kind": "level", "level": 16 } }],
+        "gender": "male",
+        "isCaught": true
+      }
+    ],
+    "size": "auto",
+    "evolution": "manual",
+    "dex": {
+      "charmander": { "seen": 1, "shiny": 0, "first": 1790000000000, "caught": 1 },
+      "squirtle": { "seen": 1, "shiny": 0, "first": 1790000000000, "caught": 1 },
+      "bulbasaur": { "seen": 1, "shiny": 0, "first": 1790000000000, "caught": 1 }
+    },
+    "recent": [],
+    "journey": { "current": "kanto", "tickets": [], "starters": { "kanto": { "species": "charmander" } } },
+    "version": 2
+  }
+}
