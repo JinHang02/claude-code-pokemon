@@ -15,6 +15,10 @@ with another Host, so no web page or other local user can type into claude). It 
 Ctrl-C or `kill -INT <pid>` so it restores your save; never `kill -9`. After a crash, kill the leftover `claude` and run
 the relay again: it restores the backup first.
 
+The fixture's party is Eevee (Lv 14; the Bag holds its stones), Charmander at Lv 16 (ready: EVOLVE INTO CHARMELEON NOW) and
+Squirtle (holding an Everstone). A party holds 3 (`MAX_PARTY`), so Pikachu and Bulbasaur start in the box: the save loads
+any member past the third into the box.
+
 It refuses to start while your own `claude --plugin-dir` is running (it would swap the store under it).
 
 What a test needs to know:

@@ -2,11 +2,44 @@
   "save": {
     "party": [
       {
+        "id": "e2efix02",
+        "species": "eevee",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 700,
+        "evolutions": 0,
+        "gender": "female",
+        "isCaught": true,
+        "next": [
+          {
+            "species": "vaporeon",
+            "way": {
+              "kind": "item",
+              "item": "water-stone"
+            }
+          },
+          {
+            "species": "jolteon",
+            "way": {
+              "kind": "item",
+              "item": "thunder-stone"
+            }
+          },
+          {
+            "species": "flareon",
+            "way": {
+              "kind": "item",
+              "item": "fire-stone"
+            }
+          }
+        ]
+      },
+      {
         "id": "cpufix01",
         "species": "charmander",
         "form": "regular",
         "isShiny": false,
-        "xp": 2,
+        "xp": 900,
         "evolutions": 0,
         "next": [
           {
@@ -39,77 +72,6 @@
         "gender": "female",
         "isCaught": true,
         "heldItem": "everstone"
-      },
-      {
-        "id": "cpufix03",
-        "species": "bulbasaur",
-        "form": "regular",
-        "isShiny": false,
-        "xp": 2,
-        "evolutions": 0,
-        "next": [
-          {
-            "species": "ivysaur",
-            "way": {
-              "kind": "level",
-              "level": 16
-            }
-          }
-        ],
-        "gender": "male",
-        "isCaught": true
-      },
-      {
-        "id": "e2efix01",
-        "species": "pikachu",
-        "form": "regular",
-        "isShiny": false,
-        "xp": 900,
-        "evolutions": 0,
-        "gender": "male",
-        "isCaught": true,
-        "next": [
-          {
-            "species": "raichu",
-            "way": {
-              "kind": "item",
-              "item": "thunder-stone"
-            }
-          }
-        ]
-      },
-      {
-        "id": "e2efix02",
-        "species": "eevee",
-        "form": "regular",
-        "isShiny": false,
-        "xp": 700,
-        "evolutions": 0,
-        "gender": "female",
-        "isCaught": true,
-        "next": [
-          {
-            "species": "vaporeon",
-            "way": {
-              "kind": "item",
-              "item": "water-stone"
-            }
-          },
-          {
-            "species": "jolteon",
-            "way": {
-              "kind": "item",
-              "item": "thunder-stone"
-            }
-          },
-          {
-            "species": "flareon",
-            "way": {
-              "kind": "item",
-              "item": "fire-stone"
-            }
-          }
-        ]
       }
     ],
     "size": "auto",
@@ -248,6 +210,44 @@
     },
     "version": 2,
     "box": [
+      {
+        "id": "e2efix01",
+        "species": "pikachu",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 900,
+        "evolutions": 0,
+        "gender": "male",
+        "isCaught": true,
+        "next": [
+          {
+            "species": "raichu",
+            "way": {
+              "kind": "item",
+              "item": "thunder-stone"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cpufix03",
+        "species": "bulbasaur",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 2,
+        "evolutions": 0,
+        "next": [
+          {
+            "species": "ivysaur",
+            "way": {
+              "kind": "level",
+              "level": 16
+            }
+          }
+        ],
+        "gender": "male",
+        "isCaught": true
+      },
       {
         "id": "e2ebox00",
         "species": "chansey",
