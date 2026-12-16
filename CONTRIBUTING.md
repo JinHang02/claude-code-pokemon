@@ -22,6 +22,7 @@ That loads the plugin from your clone. In an interactive session Claude Code wat
 claude plugin validate plugin/.claude-plugin/plugin.json --strict   # manifest and hooks checks
 claude plugin test plugin       # the test suite
 npx prettier@3.9.9 --check .    # formatting (use --write to fix)
+python3 scripts/measure-cpu.py <label>   # CPU of the band over 60 s, if you changed what it draws
 ```
 
 To type-check, load the plugin once with `claude --plugin-dir plugin` (Claude Code then writes its type definitions into `plugin/.claude-plugin/types/` and a `plugin/tsconfig.json`), then run:
