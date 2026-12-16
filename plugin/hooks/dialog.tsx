@@ -66,7 +66,8 @@ const Dialog: ClientModule<Props, State> = (p, s) => {
         hover = undefined
         keep()
       }
-      return s.post({ act: a })
+      // A later post in the same frame replaces an undelivered one: the menu's act carries the text typed before it.
+      return s.post(p.keys ? { act: a, typed, field: p.field ?? '' } : { act: a })
     }
     if (p.keys && e.key === 'backspace' && !isChord) {
       typed = [...typed].slice(0, -1).join('')

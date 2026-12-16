@@ -290,13 +290,21 @@ function mount(first: DialogProps<MenuAct>, onPost: (data: JsonValue) => void = 
 const LINES: DialogProps['lines'] = [[[' ', '', '']]]
 
 test('with keys, mapped keys still act after typing, and Backspace edits the text', () => {
-  const d = mount({ lines: LINES, hits: [], keys: { return: 'enter', down: 'down', '>': 'next' }, typed: 'Spa' })
+  const d = mount({
+    lines: LINES,
+    hits: [],
+    keys: { return: 'enter', down: 'down', '>': 'next' },
+    typed: 'Spa',
+    field: 'name',
+  })
   d.key({ key: 'x' })
   d.key({ key: 'return' })
   d.key({ key: 'down' })
   d.key({ key: '>' })
   d.key({ key: 'backspace' })
-  expect(d.posts).toEqual([{ typed: 'Spax' }, { act: 'enter' }, { act: 'down' }, { act: 'next' }, { typed: 'Spa' }])
+  // Each act carries the text typed before it: a post in the same frame replaces the letter's.
+  const at = (act: string) => ({ act, typed: 'Spax', field: 'name' })
+  expect(d.posts).toEqual([{ typed: 'Spax' }, at('enter'), at('down'), at('next'), { typed: 'Spa' }])
 })
 
 // The client and the model together, as the band runs them: each post acts on the menu, which redraws the client.
@@ -350,5 +358,5 @@ test('with keys, Backspace on an empty field still posts the empty text, so the 
   const d = mount({ lines: LINES, hits: [], keys: MENU_KEYS })
   d.key({ key: 'backspace' })
   d.key({ key: 'x' })
-  expect(d.posts).toEqual([{ typed: '' }, { act: 'close' }])
+  expect(d.posts).toEqual([{ typed: '' }, { act: 'close', typed: '', field: '' }])
 })

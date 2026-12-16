@@ -2930,6 +2930,7 @@ function startScreen($: EngineInterface) {
       continue
     }
     closeMart($)
+    closeMenu($)
     screen = { ...next, rows: band.rows }
     status = evolve(status, Math.max(0, fitted.keys.indexOf(next.key)), true)
     lastCells = ''
@@ -3176,6 +3177,8 @@ function anchorOf(id: string) {
 
 // A key, click or typing in the menu: its next screen, and what to run.
 async function menuActOn($: EngineInterface, a: MenuAct) {
+  // The wait first: the menu is read after it, so an act that came meanwhile has moved it already.
+  const now = await readClock($)
   if (!menu && menuPassed && typeof a === 'object' && 'typed' in a) {
     const more = a.typed.slice(menuPassed)
     menuPassed = Math.max(menuPassed, a.typed.length)
@@ -3184,7 +3187,7 @@ async function menuActOn($: EngineInterface, a: MenuAct) {
   const m = menu && menuOf(menu)
   if (!menu || !m || !band) return
   const id = menu.id
-  const next = menuAct(menu, a, menuData(m), band.rows < 11, await readClock($))
+  const next = menuAct(menu, a, menuData(m), band.rows < 11, now)
   if (next.menu) {
     menu = next.menu
     $.ui.invalidate('ui.render')
@@ -3817,9 +3820,13 @@ export const register: Register = on => {
     // A strip above or below the scene is empty band too.
     else if (/^edge\d*$/.test(element) && readClick(e.data)) closeMenu($)
     if (/^menu\d*$/.test(element)) {
-      const data = e.data as { typed?: unknown; act?: unknown } | null
-      const a = typeof data?.typed === 'string' ? { typed: data.typed } : data?.act
-      if (isMenuAct(a)) await menuActOn($, a)
+      const data = e.data as { typed?: unknown; act?: unknown; field?: unknown } | null
+      const typed = typeof data?.typed === 'string' ? data.typed : undefined
+      // A key's act carries the text typed on its screen before it, in case the letter's own post was replaced: that
+      // text goes first, so a letter closes the menu or finishes the name before the key acts.
+      const isNew = menu?.screen === data?.field && menu?.typed !== typed
+      if (typed !== undefined && (data?.act === undefined || isNew)) await menuActOn($, { typed })
+      if (isMenuAct(data?.act)) await menuActOn($, data.act)
       return {}
     }
     // A click on a button drawn before a visitor came opens nothing.

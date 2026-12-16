@@ -9,7 +9,7 @@ import { emptySave, xpForLevel } from '../hooks/save'
 import type { Member, Save } from '../hooks/save'
 import type { TextRun } from '../hooks/sprite'
 import { WAKE_MS } from '../hooks/wake'
-import { answerTools, begin, cmd, hourAt, KIT, LIST, member } from './world'
+import { answerTools, bash, begin, cmd, hourAt, KIT, LIST, lv, member } from './world'
 import type { Net } from './world'
 
 const SLOW = { timeoutMs: 180_000 }
@@ -395,6 +395,52 @@ test(
   },
 )
 
+// Claude Code delivers one post per frame: a later one replaces one not yet sent, so a letter and Enter in one frame
+// arrive as the Enter alone, carrying the text typed before it.
+test(
+  'a letter and Enter in one frame on the Bag: the letter goes to the prompt and nothing is given',
+  KIT,
+  async ($, on) => {
+    const box = { text: '' }
+    on('prompt.fill', async (_$, e) => {
+      box.text = e.mode === 'replace' ? e.text : box.text + e.text
+      return { isFilled: true }
+    })
+    const { w, band } = await setUp($ as never, on as never, pair({ bag: { 'fire-stone': 1 } }))
+    await clickOn(band, EEVEE[0], w.clock)
+    await choose(band, 'ITEM')
+    await band.post({ act: 'enter', typed: 'y', field: 'items' }, { in: 'menu' })
+    expect(box.text).toBe('y')
+    expect(await isMenuOpen(band)).toBe(false)
+    expect(w.saveNow().bag?.['fire-stone']).toBe(1)
+    expect(w.saveNow().party[1]?.species).toBe('eevee')
+  },
+)
+
+test('the last letter and Enter in one frame in NICKNAME: the whole name is saved', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'NICKNAME')
+  for (const typed of ['S', 'Sp', 'Spa', 'Spar', 'Spark', 'Sparky']) await band.post({ typed }, { in: 'menu' })
+  await band.post({ act: 'enter', typed: 'Sparky2', field: 'name' }, { in: 'menu' })
+  expect(w.saveNow().party[1]?.nickname).toBe('Sparky2')
+})
+
+test(
+  "a key sent before the client saw the screen change carries the old field's text, which is ignored",
+  KIT,
+  async ($, on) => {
+    const { w, band } = await setUp($ as never, on as never, pair())
+    await clickOn(band, EEVEE[0], w.clock)
+    await choose(band, 'NICKNAME')
+    await band.post({ typed: 'Sparky' }, { in: 'menu' })
+    await choose(band, 'CANCEL')
+    await band.post({ act: 'down', typed: 'Sparky', field: 'name' }, { in: 'menu' })
+    expect(await isMenuOpen(band)).toBe(true)
+    expect(await menuText(band)).toContain('SUMMARY')
+  },
+)
+
 test('SUMMARY shows the Pokédex number without waiting for the species list', KIT, async ($, on) => {
   const { w, band } = await setUp($ as never, on as never, pair())
   await clickOn(band, EEVEE[0], w.clock)
@@ -514,6 +560,28 @@ test('no wild visitor comes while a menu is open', SLOW, async ($, on) => {
   await choose(band, 'CANCEL')
   for (let i = 0; i < 40 && !appeared().length; i++) await w.clock.advance(250)
   expect(appeared()).toHaveLength(1)
+})
+
+test('an evolution screen that starts mid-turn closes the open menu', SLOW, async ($, on) => {
+  answerTools(on)
+  const charmander = member('charmander', { xp: xpForLevel(16) - 5, next: [lv('charmeleon', 16)] })
+  const saved = { ...emptySave(), evolution: 'auto', party: [member('pikachu'), charmander] } as Save
+  // Tall enough for the evolution screen, which needs 8 rows.
+  const tall = [halves(...CHARMANDER), halves(...CHARMANDER)].join('\n')
+  const sprites = { ...net().sprites, charmander: tall, charmeleon: tall }
+  const w = await begin($ as never, on as never, saved, undefined, undefined, { ...net(), sprites })
+  await cmd($, 'pokemon', 'party')
+  const band = await mountAt($ as never)
+  await clickOn(band, PIKA[0], w.clock)
+  expect(await isMenuOpen(band)).toBe(true)
+  await $.tool.call(bash('git commit -m x') as never)
+  // The screen draws alone; the evolution is told once it has played, and the band comes back with no menu.
+  for (let i = 0; i < 40 && (await keys(band)).includes('edge0'); i++) await w.clock.advance(100)
+  expect(await keys(band)).toEqual(['scene'])
+  const told = () => w.toasts.some(t => t.includes('evolved into Charmeleon'))
+  for (let i = 0; i < 150 && !told(); i++) await w.clock.advance(100)
+  expect(told()).toBe(true)
+  expect(await isMenuOpen(band)).toBe(false)
 })
 
 test('a click on a dozing Pokémon wakes the party as any click does, and opens its menu', KIT, async ($, on) => {
