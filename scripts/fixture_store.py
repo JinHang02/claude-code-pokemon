@@ -45,10 +45,11 @@ def restore(store):
     return want
 
 
-def swap_in():
-    """Checks, backs up the dev store and returns (store, original sha). The caller then put()s the fixture in and
+def swap_in(fixture=None):
+    """Checks, backs up the dev store and returns (store, original sha). The caller then put()s `fixture` in and
     must call restore(store) when done. Exits, touching nothing, when anything looks wrong."""
     global BACKUP, SHA_FILE
+    fixture = fixture or FIXTURE
     stores = glob.glob(os.path.expanduser('~/.claude/plugins/store/pokemon_inline-*.json'))
     if len(stores) != 1:
         sys.exit(f'expected exactly one pokemon_inline-*.json store, found {len(stores)}: {stores}')
@@ -61,7 +62,7 @@ def swap_in():
         sys.exit('another claude with --plugin-dir is running, refusing to swap the store:\n' + '\n'.join(others))
 
     # The store holds the fixture when its party is the fixture's (the plugin rewrites the file, so its bytes drift).
-    is_fixture = party_ids(store) == party_ids(FIXTURE)
+    is_fixture = party_ids(store) == party_ids(fixture)
     if os.path.exists(BACKUP) != os.path.exists(SHA_FILE):
         sys.exit(f'{BACKUP} and {SHA_FILE} must exist together; one is left from a crashed run. Touching nothing: sort it out by hand.')
     if os.path.exists(BACKUP):

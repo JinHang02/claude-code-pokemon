@@ -41,6 +41,16 @@ class SwapTest(unittest.TestCase):
         self.assertEqual(self.read(), self.real)
         self.assertFalse(os.path.exists(fs.BACKUP) or os.path.exists(fs.SHA_FILE))
 
+    def test_swap_with_another_fixture_restores_byte_for_byte(self):
+        other = os.path.join(self.home.name, 'other.json')
+        with open(other, 'wb') as f:
+            f.write(save(['other']))
+        store, original = fs.swap_in(other)
+        fs.put(other, store)
+        self.assertEqual(self.read(), save(['other']))
+        self.assertEqual(fs.restore(store), original)
+        self.assertEqual(self.read(), self.real)
+
     def test_leftover_backup_from_a_crash_is_restored(self):
         store, _ = fs.swap_in()
         fs.put(fs.FIXTURE, store)  # ... and the run crashed here

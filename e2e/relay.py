@@ -5,9 +5,9 @@ page); the page's keystrokes and mouse bytes come back by POST /in. Binds 127.0.
 random token in the printed URL and the 127.0.0.1:PORT Host header (a web page or local user can't type into claude);
 stops after 10 minutes.
 
-  python3 e2e/relay.py [--port 52700] [--cols 140 --rows 45]
+  python3 e2e/relay.py [--port 52700] [--cols 140 --rows 45] [--fixture PATH]
 
-It runs on scripts/cpu-fixture.json through scripts/fixture_store.py, the same swap (backup, checks, byte-for-byte
+It runs on e2e/fixture.json (a full Bag and PC box) through scripts/fixture_store.py, the same swap (backup, checks, byte-for-byte
 restore) that scripts/measure-cpu.py uses on the dev store. Needs `cd e2e && npm ci` once."""
 import argparse, base64, fcntl, hmac, os, pty, secrets, signal, struct, sys, termios, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +22,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--port', type=int, default=52700)
 ap.add_argument('--cols', type=int, default=140)
 ap.add_argument('--rows', type=int, default=45)
+ap.add_argument('--fixture', default=os.path.join(here, 'fixture.json'))
 a = ap.parse_args()
 XTERM = os.path.join(here, 'node_modules', '@xterm', 'xterm')
 FILES = {  # the only files served
@@ -116,13 +117,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
 
-store, original = fs.swap_in()
+a.fixture = os.path.abspath(a.fixture)
+store, original = fs.swap_in(a.fixture)
 pid = server = None
 signal.signal(signal.SIGINT, lambda *_: sys.exit(130))
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
 signal.signal(signal.SIGHUP, lambda *_: sys.exit(129))
 try:
-    fs.put(fs.FIXTURE, store)
+    fs.put(a.fixture, store)
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(root)

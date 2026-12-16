@@ -1,0 +1,416 @@
+{
+  "save": {
+    "party": [
+      {
+        "id": "cpufix01",
+        "species": "charmander",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 2,
+        "evolutions": 0,
+        "next": [
+          {
+            "species": "charmeleon",
+            "way": {
+              "kind": "level",
+              "level": 16
+            }
+          }
+        ],
+        "gender": "male",
+        "isCaught": true
+      },
+      {
+        "id": "cpufix02",
+        "species": "squirtle",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 2,
+        "evolutions": 0,
+        "next": [
+          {
+            "species": "wartortle",
+            "way": {
+              "kind": "level",
+              "level": 16
+            }
+          }
+        ],
+        "gender": "female",
+        "isCaught": true,
+        "heldItem": "everstone"
+      },
+      {
+        "id": "cpufix03",
+        "species": "bulbasaur",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 2,
+        "evolutions": 0,
+        "next": [
+          {
+            "species": "ivysaur",
+            "way": {
+              "kind": "level",
+              "level": 16
+            }
+          }
+        ],
+        "gender": "male",
+        "isCaught": true
+      },
+      {
+        "id": "e2efix01",
+        "species": "pikachu",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 900,
+        "evolutions": 0,
+        "gender": "male",
+        "isCaught": true,
+        "next": [
+          {
+            "species": "raichu",
+            "way": {
+              "kind": "item",
+              "item": "thunder-stone"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2efix02",
+        "species": "eevee",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 700,
+        "evolutions": 0,
+        "gender": "female",
+        "isCaught": true,
+        "next": [
+          {
+            "species": "vaporeon",
+            "way": {
+              "kind": "item",
+              "item": "water-stone"
+            }
+          },
+          {
+            "species": "jolteon",
+            "way": {
+              "kind": "item",
+              "item": "thunder-stone"
+            }
+          },
+          {
+            "species": "flareon",
+            "way": {
+              "kind": "item",
+              "item": "fire-stone"
+            }
+          }
+        ]
+      }
+    ],
+    "size": "auto",
+    "evolution": "manual",
+    "dex": {
+      "charmander": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "squirtle": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "bulbasaur": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "pikachu": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "eevee": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "chansey": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "charmeleon": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "xatu": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "chikorita": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "rattata": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "pidgey": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "caterpie": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "geodude": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "zubat": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "magikarp": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "psyduck": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "snorlax": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "gengar": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "dratini": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      },
+      "vulpix": {
+        "seen": 1,
+        "shiny": 0,
+        "first": 1790000000000,
+        "caught": 1
+      }
+    },
+    "recent": [],
+    "journey": {
+      "current": "kanto",
+      "tickets": [],
+      "starters": {
+        "kanto": {
+          "species": "charmander"
+        }
+      }
+    },
+    "version": 2,
+    "box": [
+      {
+        "id": "e2ebox00",
+        "species": "chansey",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 3000,
+        "evolutions": 0,
+        "gender": "male",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox01",
+        "species": "charmeleon",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 2500,
+        "evolutions": 0,
+        "gender": "female",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox02",
+        "species": "xatu",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 4000,
+        "evolutions": 0,
+        "gender": "male",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox03",
+        "species": "chikorita",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 50,
+        "evolutions": 0,
+        "gender": "female",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox04",
+        "species": "rattata",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 300,
+        "evolutions": 0,
+        "gender": "male",
+        "isCaught": true,
+        "nickname": "Sparky"
+      },
+      {
+        "id": "e2ebox05",
+        "species": "pidgey",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 450,
+        "evolutions": 0,
+        "gender": "female",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox06",
+        "species": "caterpie",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 20,
+        "evolutions": 0,
+        "gender": "male",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox07",
+        "species": "geodude",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 800,
+        "evolutions": 0,
+        "gender": "female",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox08",
+        "species": "zubat",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 600,
+        "evolutions": 0,
+        "gender": "male",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox09",
+        "species": "magikarp",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 100,
+        "evolutions": 0,
+        "gender": "female",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox10",
+        "species": "psyduck",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 1200,
+        "evolutions": 0,
+        "gender": "male",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox11",
+        "species": "snorlax",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 9000,
+        "evolutions": 0,
+        "gender": "female",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox12",
+        "species": "gengar",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 5000,
+        "evolutions": 0,
+        "gender": "male",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox13",
+        "species": "dratini",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 1500,
+        "evolutions": 0,
+        "gender": "female",
+        "isCaught": true
+      },
+      {
+        "id": "e2ebox14",
+        "species": "vulpix",
+        "form": "regular",
+        "isShiny": false,
+        "xp": 400,
+        "evolutions": 0,
+        "gender": "male",
+        "isCaught": true
+      }
+    ],
+    "bag": {
+      "fire-stone": 2,
+      "thunder-stone": 2,
+      "water-stone": 1,
+      "leaf-stone": 1,
+      "moon-stone": 1,
+      "rare-candy": 5,
+      "lucky-egg": 1,
+      "soothe-bell": 1,
+      "metal-coat": 1,
+      "kings-rock": 1
+    }
+  }
+}

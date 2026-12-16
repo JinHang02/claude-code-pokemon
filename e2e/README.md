@@ -1,7 +1,7 @@
 # Browser-terminal end-to-end checks
 
 Dev only (never shipped: it sits outside `plugin/`). `relay.py` runs `claude --plugin-dir plugin` in a pty on
-`scripts/cpu-fixture.json` (the dev store is backed up and restored byte for byte, by `scripts/fixture_store.py`, the
+`e2e/fixture.json` (a full Bag and PC box for the party menu's paging, SWAP, ITEM and EVOLVE; `--fixture PATH` picks another; the dev store is backed up and restored byte for byte, by `scripts/fixture_store.py`, the
 swap `scripts/measure-cpu.py` uses too) and serves `index.html`, an xterm.js terminal wired to it. A browser test can then
 click the real band at real speed and read `window.term.buffer.active`.
 
