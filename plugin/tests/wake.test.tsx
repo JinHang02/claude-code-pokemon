@@ -149,7 +149,7 @@ test("outside fullscreen the band is today's Raster with no strips", KIT, async 
   expect(await keys(await mountAt($, false))).toEqual(['scene', 'region', 'shop'])
 })
 
-test("a wild Pokémon out keeps today's aim path at its own rate, twice the hover rate", KIT, async ($, on) => {
+test("a wild Pokémon out keeps today's aim path at its own rate, four times the hover rate", KIT, async ($, on) => {
   const w = await begin($, on, player())
   await cmd($, 'pokemon', 'party')
   const band = await mountAt($, true)
@@ -172,6 +172,8 @@ test("a wild Pokémon out keeps today's aim path at its own rate, twice the hove
     isAiming = (await keys(band)).includes('aim')
   }
   expect(isAiming).toBe(true)
+  // Hovering costs Claude Code a text layout per frame: 2.5 a second at most, a click's wake redraw aside.
+  expect(hover).toBeLessThanOrEqual(4 * 2.5 + 1)
   const aim = await redraws(4000)
   // A calm party draws no faster than HOVER_EVERY anyway, so the hover count alone can't tell the two rates apart.
   expect(aim).toBeGreaterThan(1.75 * hover)
