@@ -9,7 +9,7 @@ sample the %cpu of claude and its descendants every 2 s, optionally drive the mo
 --click  writes an SGR mouse press and release at COL,ROW once, after the warm-up.
 It runs on scripts/cpu-fixture.json: the dev store (plugins/store/pokemon_inline-*.json, what `--plugin-dir` uses) is
 backed up, swapped for the fixture, and restored byte for byte when the run ends or is interrupted. Never runs past 110 s."""
-import argparse, fcntl, glob, hashlib, os, pty, select, signal, struct, subprocess, sys, tempfile, termios, time
+import argparse, fcntl, glob, hashlib, json, os, pty, select, signal, struct, subprocess, sys, termios, time
 
 ap = argparse.ArgumentParser()
 ap.add_argument('label')
@@ -24,7 +24,7 @@ if a.warm + a.span > 100:
     sys.exit('warm + span must be at most 100 s')
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-BACKUP = os.path.join(tempfile.gettempdir(), 'pokemon-inline-store.backup')
+FIXTURE = os.path.join(root, 'scripts', 'cpu-fixture.json')
 
 
 def sha(path):
@@ -33,23 +33,33 @@ def sha(path):
 
 
 def put(src, dst):
-    """Copy src over dst through a temp file beside it, mode 600."""
+    """Copy src over dst through a fresh temp file beside it, mode 600."""
     tmp = dst + '.cpu-tmp'
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'wb') as f, open(src, 'rb') as g:
+    if os.path.lexists(tmp):
+        os.remove(tmp)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'wb') as f, open(src, 'rb') as g:
         f.write(g.read())
     os.replace(tmp, dst)
 
 
+def party_ids(path):
+    try:
+        with open(path) as f:
+            return {m.get('id') for m in json.load(f)['save']['party']}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def restore(store):
-    with open(BACKUP + '.sha256') as f:
+    with open(SHA_FILE) as f:
         want = f.read().strip()
     if sha(BACKUP) != want:
-        sys.exit(f'backup {BACKUP} does not match its recorded sha256; leaving it alone')
+        sys.exit(f'backup {BACKUP} does not match its recorded sha256; leaving everything alone')
     put(BACKUP, store)
     if sha(store) != want:
         sys.exit(f'RESTORE FAILED: {store} differs from the backup {BACKUP}')
     os.remove(BACKUP)
-    os.remove(BACKUP + '.sha256')
+    os.remove(SHA_FILE)
     return want
 
 
@@ -57,22 +67,34 @@ stores = glob.glob(os.path.expanduser('~/.claude/plugins/store/pokemon_inline-*.
 if len(stores) != 1:
     sys.exit(f'expected exactly one pokemon_inline-*.json store, found {len(stores)}: {stores}')
 store = stores[0]
-if os.path.exists(BACKUP):
-    print(f'leftover backup from a crashed run: restored, sha256 {restore(store)}')
+# Beside the store, under names the pokemon_inline-*.json glob misses; a temp dir can be cleared under a crashed run.
+BACKUP, SHA_FILE = store + '.cpu-backup', store + '.cpu-backup.sha256'
 others = [l for l in subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True).stdout.splitlines()
           if '--plugin-dir' in l and 'claude' in [os.path.basename(t) for t in l.split()[1:3]]]
 if others:
     sys.exit('another claude with --plugin-dir is running, refusing to swap the store:\n' + '\n'.join(others))
 
-original = sha(store)
+# The store holds the fixture when its party is the fixture's (the plugin rewrites the file, so its bytes drift).
+is_fixture = party_ids(store) == party_ids(FIXTURE)
+if os.path.exists(BACKUP) != os.path.exists(SHA_FILE):
+    sys.exit(f'{BACKUP} and {SHA_FILE} must exist together; one is left from a crashed run. Touching nothing: sort it out by hand.')
+if os.path.exists(BACKUP):
+    if not is_fixture:
+        sys.exit(f'a backup {BACKUP} exists but the store is not the fixture; touching nothing: check which is the real save.')
+    print(f'leftover backup from a crashed run: restored, sha256 {restore(store)}')
+elif is_fixture:
+    sys.exit(f'the store {store} holds the fixture and there is no backup; the real save is gone from here, touching nothing.')
+
 put(store, BACKUP)
-with open(BACKUP + '.sha256', 'w') as f:
+original = sha(BACKUP)  # of the copy, which is what restore compares with
+with open(SHA_FILE + '.tmp', 'w') as f:
     f.write(original)
+os.replace(SHA_FILE + '.tmp', SHA_FILE)
 signal.signal(signal.SIGINT, lambda *_: sys.exit(130))
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
 pid = None
 try:
-    put(os.path.join(root, 'scripts', 'cpu-fixture.json'), store)
+    put(FIXTURE, store)
 
     pid, fd = pty.fork()
     if pid == 0:
@@ -132,6 +154,10 @@ finally:
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # nothing may stop the restore
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     if pid:
+        try:
+            os.killpg(pid, signal.SIGKILL)  # the pty child leads its own session: catches children the ps walk misses
+        except ProcessLookupError:
+            pass
         for p in reversed(tree(pid)[1]):
             try:
                 os.kill(p, signal.SIGKILL)
@@ -139,6 +165,7 @@ finally:
                 pass
         os.close(fd)
         os.waitpid(pid, os.WNOHANG)
+        time.sleep(0.5)
     print(f'store restored: sha256 {restore(store)} (original {original})')
 
 if not samples:
