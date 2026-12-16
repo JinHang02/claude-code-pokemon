@@ -110,6 +110,7 @@ import type { EvolutionStyle } from './evolution-style'
 import { BOX, evolutionFrame, SCREEN_MIN_ROWS, SCREEN_MS, TEXT_COLUMN } from './evolution-screen'
 import { dialogAct, dialogView, isDialogAct, STARTER_ROWS, STARTER_SCENE_ROWS, wipeWarning, WIPED } from './dialogs'
 import type { Dialog, DialogAct, DialogProps, StarterCard } from './dialogs'
+import { HOVER_EVERY, isAwake } from './wake'
 import {
   FERRY_MIN_COLUMNS,
   FERRY_MIN_ROWS,
@@ -311,8 +312,14 @@ let isAiming = false
 const isVisited = () => Boolean(status.wild || pitch)
 // The band was last drawn without its button for a visitor; it is drawn again when the visitor comes or goes.
 let isButtonHidden = false
-const canAim = () =>
+const isWildAimable = () =>
   Boolean(wild && wildRate !== null && status.wild && status.wild.rustle === 0 && !status.wild.isFleeing && !pitch)
+// The clock time of the last pointer event from the fullscreen band, and whether the band was last drawn fullscreen
+// (only there does a pointer reach it).
+let bandEventAt = -Infinity
+let isFullscreen = false
+// Text while a wild Pokémon can be aimed at, or while the pointer is over the fullscreen band with no visitor out.
+const canAim = () => isWildAimable() || (isFullscreen && !isVisited() && isAwake(bandEventAt, clockMs ?? 0, false))
 // The clock time the next visitor is due.
 let wildAt: number | null = null
 // The timer's visitor whose downloads ended under an evolution's screen: it comes as soon as the screen is over.
@@ -2199,7 +2206,7 @@ async function spawnWild($: EngineInterface, query = ''): Promise<string | null>
 function throwAt($: EngineInterface, click: Click) {
   feel('activity')
   const w = status.wild
-  if (!band || !wild || !w || !canAim()) return
+  if (!band || !wild || !w || !isWildAimable()) return
   if (isNoRoom(save)) {
     $.ui.toast(NO_ROOM_TO_CATCH)
     return
@@ -2974,6 +2981,12 @@ function wake() {
   if (pending?.isLong) pending.rearm()
 }
 
+// Every pointer event from the band (a move, a click) keeps it awake; the first one redraws it as text at once.
+async function touchBand($: EngineInterface) {
+  bandEventAt = await readClock($)
+  if (!isAiming && canAim()) $.ui.invalidate('ui.render')
+}
+
 async function tick($: EngineInterface) {
   if (!band || !fitted || save.isOff) return
   tickNo++
@@ -3022,7 +3035,7 @@ async function tick($: EngineInterface) {
   if (!voyage && !pitch && isCalm(status) && !isDue) return
   if (isHidden && tickNo % RETRY_TICKS !== 0) return
   // Aiming, frames are only made on redraw ticks: each one rewrites the map clicks are judged on.
-  if (isAiming && tickNo % AIM_EVERY !== 0) return
+  if (isAiming && tickNo % (isWildAimable() ? AIM_EVERY : HOVER_EVERY) !== 0) return
   const cells = voyage
     ? voyageCells(voyage, band)
     : screen
@@ -3537,6 +3550,7 @@ export const register: Register = on => {
   })
 
   on('ui.message', async ($, e, next) => {
+    if (/^(aim|edge)\d*$/.test(String(e.element))) await touchBand($)
     // The band's click layer, or one strip of it: each reports clicks in the band's own rows.
     const click = /^aim\d*$/.test(String(e.element)) ? readClick(e.data) : null
     if (click) throwAt($, click)
@@ -3569,6 +3583,7 @@ export const register: Register = on => {
     // Another surface drawing at the same time leaves the terminal's band alone.
     if (e.surface !== 'terminal') return next(e)
     lastRenderedMaxRows = e.props.maxRows
+    isFullscreen = e.viewport?.isFullscreen === true
     lastRenderedColumns = Math.min(512, e.props.bodyColumns)
     if (voyage && !voyage.isShort && e.props.maxRows < FERRY_MIN_ROWS) {
       const { to } = voyage
@@ -3670,40 +3685,60 @@ export const register: Register = on => {
     const img = frame(status, fitted.lefts, columns, rows, lookNow(), total)
     const { cells } = toCells(img)
     lastCells = cells
-    // The click layer is the whole picture, the button's corner included: anything narrower leaves that corner blank,
-    // and a click there is a throw like any other.
-    if (isAiming)
-      return (
-        <Box flexDirection="column">
-          {strips(textRows(img)).map((strip, i) => (
-            <Client
-              key={i ? `aim${i}` : 'aim'}
-              module="./aim.tsx"
-              width={total}
-              height={strip.lines.length}
-              props={{ lines: strip.lines, top: strip.top }}
-            />
-          ))}
-        </Box>
-      )
     // The whole band is one picture, the landscape running on under the button; only a wild visitor walks there, and
     // then the button is gone.
     const scene = <Raster key="scene" columns={total} rows={rows} cells={cells} />
+    // The click layer is the whole picture, the button's corner included: anything narrower leaves that corner blank,
+    // and a click there is a throw like any other.
+    const layer = isAiming
+      ? strips(textRows(img)).map((strip, i) => (
+          <Client
+            key={i ? `aim${i}` : 'aim'}
+            module="./aim.tsx"
+            width={total}
+            height={strip.lines.length}
+            props={{ lines: strip.lines, top: strip.top }}
+          />
+        ))
+      : scene
+    // Fullscreen, a static row of sky above and of grass below, outside the picture so they never freeze its
+    // feet, only hear the pointer cross on its way to the party: wake on hover (wake.ts).
+    const hasEdges = isFullscreen && rows + 2 <= e.props.maxRows
+    const edge = (y: number) => {
+      const row = img.pixels.slice(y * img.width, (y + 1) * img.width)
+      return textRows({ pixels: [...row, ...row], width: img.width, height: 2 })
+    }
     // No button while a wild Pokémon is out, aimable or not: the Mart would hold up the catch.
-    if (!button || isButtonHidden) return scene
+    const hasPills = Boolean(button) && !isButtonHidden
+    if (!hasEdges && !hasPills) return isAiming ? <Box flexDirection="column">{layer}</Box> : scene
     const wallet = walletProps()
     const walletSize = shopSize(wallet)
     const region = regionProps(total)
     const regionSize = shopSize(region)
+    const top = hasEdges ? 1 : 0
     return (
-      <Box>
-        {scene}
-        <Box position="absolute" top={0} left={0}>
-          <Client key="region" module="./shop.tsx" width={regionSize.columns} height={regionSize.rows} props={region} />
-        </Box>
-        <Box position="absolute" top={0} right={0}>
-          <Client key="shop" module="./shop.tsx" width={walletSize.columns} height={walletSize.rows} props={wallet} />
-        </Box>
+      <Box flexDirection="column">
+        {hasEdges && <Client key="edge0" module="./aim.tsx" width={total} height={1} props={{ lines: edge(0) }} />}
+        {layer}
+        {hasEdges && (
+          <Client key="edge1" module="./aim.tsx" width={total} height={1} props={{ lines: edge(img.height - 1) }} />
+        )}
+        {hasPills && (
+          <Box position="absolute" top={top} left={0}>
+            <Client
+              key="region"
+              module="./shop.tsx"
+              width={regionSize.columns}
+              height={regionSize.rows}
+              props={region}
+            />
+          </Box>
+        )}
+        {hasPills && (
+          <Box position="absolute" top={top} right={0}>
+            <Client key="shop" module="./shop.tsx" width={walletSize.columns} height={walletSize.rows} props={wallet} />
+          </Box>
+        )}
       </Box>
     )
   })

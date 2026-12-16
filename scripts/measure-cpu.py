@@ -4,7 +4,7 @@ sample the %cpu of claude and its descendants every 2 s, optionally drive the mo
 
   python3 scripts/measure-cpu.py <label> [--warm 15] [--span 60] [--hover] [--click COL,ROW] [--row 20] [--raw FILE]
 
---hover  writes an SGR mouse motion at column 70, row --row every 0.5 s during the span.
+--hover  writes an SGR mouse motion at column 70 or 71 (alternating), row --row, every 0.5 s during the span.
 --raw    saves everything claude printed to FILE, to see what the band showed.
 --click  writes an SGR mouse press and release at COL,ROW once, after the warm-up.
 It runs on scripts/cpu-fixture.json: the dev store (plugins/store/pokemon_inline-*.json, what `--plugin-dir` uses) is
@@ -142,7 +142,8 @@ try:
             bytes_at.append(total)
             next_sample += 2
         if a.hover and now >= next_hover:
-            os.write(fd, f'\x1b[<35;70;{a.row}M'.encode())
+            # A pointer that stays in one cell reports no move: alternate columns 70 and 71, as a hand on the mouse does.
+            os.write(fd, f'\x1b[<35;{70 + round((next_hover - sample_from) * 2) % 2};{a.row}M'.encode())
             next_hover += 0.5
         if not clicked and now >= sample_from:
             clicked = True
