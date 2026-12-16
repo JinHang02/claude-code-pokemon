@@ -1,33 +1,11 @@
 // The party menu runs the typed commands aimed at one member by id, and swaps one with the PC box in a step.
-import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import { memberQuery } from '../hooks/members'
 import { swapMember } from '../hooks/register'
 import { emptySave, MAX_BOX, xpForLevel } from '../hooks/save'
 import type { Save } from '../hooks/save'
-import { answerTools, begin, cmd, KIT, member } from './world'
-
-// An engine over a plain map, for the exported actions: the store works, the clock reads zero, the rest does nothing.
-const engineOver = (store: Map<string, unknown>) => {
-  const part = (known: object) =>
-    new Proxy(known, { get: (t, k) => (k in t ? t[k as keyof typeof t] : async () => undefined) })
-  return new Proxy(
-    {
-      store: part({
-        keys: async () => [],
-        get: async (k: string) => store.get(k),
-        set: async (k: string, v: unknown) => void store.set(k, v),
-      }),
-      state: part({
-        get: async () => ({ value: undefined, version: 0 }),
-        set: async () => ({ isSet: true, version: 1 }),
-      }),
-      clock: part({ now: async () => 0 }),
-    },
-    { get: (t, k) => (k in t ? t[k as keyof typeof t] : part({})) },
-  ) as unknown as EngineInterface
-}
+import { answerTools, begin, cmd, engineOver, KIT, member } from './world'
 
 const twins = () => {
   const [a, b] = [member('eevee'), member('eevee')]

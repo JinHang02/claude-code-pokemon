@@ -48,6 +48,8 @@ export type Member = {
   evolvedAt?: number
   // Its "ready to evolve" toast has been shown, so it isn't shown again; gone once it evolves.
   isAnnounced?: true
+  // What its owner calls it (see nickname.ts); absent when none.
+  nickname?: string
 }
 
 export type DexEntry = { seen: number; shiny: number; first: number; caught?: number }
@@ -183,6 +185,7 @@ function loadMember(raw: unknown, at: number): Member | null {
     ...(raw.isCaught === true ? { isCaught: true as const } : {}),
     ...(count(raw.evolvedAt) ? { evolvedAt: count(raw.evolvedAt) } : {}),
     ...(raw.isAnnounced === true ? { isAnnounced: true as const } : {}),
+    ...(typeof raw.nickname === 'string' && raw.nickname ? { nickname: raw.nickname } : {}),
   }
 }
 
@@ -568,7 +571,9 @@ const signOf = (m: Member) =>
   /[♀♂]$/.test(speciesName(m.species)) ? '' : m.gender === 'female' ? ' ♀' : m.gender === 'male' ? ' ♂' : ''
 
 // A member as its line in a numbered list names it, so an answer says which one went: "✨ Eevee ♂".
-export const nameOf = (m: Member) => `${m.isShiny ? '✨ ' : ''}${displayName(m.species, m.form)}${signOf(m)}`
+// Its nickname, when it has one, stands for the species.
+export const nameOf = (m: Member) =>
+  `${m.isShiny ? '✨ ' : ''}${m.nickname ?? displayName(m.species, m.form)}${signOf(m)}`
 
 // The Pokédex bar's cells: caught, seen but not caught, not seen yet. The terminal draws the caught ones green over
 // the seen ones (see register.tsx), so where colour can't show, the text tells them apart itself.
@@ -626,7 +631,7 @@ function memberColumns(m: Member, isReady = false): string[] {
   const lv = level(m.xp)
   const evolves = isReady ? 'ready to evolve' : evolvesText(m)
   return [
-    `${nameOf(m)}${m.isCaught ? ' ◓' : ''}`,
+    `${nameOf(m)}${m.nickname ? ` (${displayName(m.species, m.form)})` : ''}${m.isCaught ? ' ◓' : ''}`,
     `Lv ${lv}`,
     lv < MAX_LEVEL ? `(${xpForLevel(lv + 1) - m.xp} xp to Lv ${lv + 1})` : '(max level)',
     m.togetherMs

@@ -54,6 +54,7 @@ export const POKEMON: Sub[] = [
   { word: 'release', usage: 'release <name> [n]', about: 'back to the wild; or remove', args: ['owned'] },
   { word: 'remove', usage: 'remove <name> [n]', about: 'back to the wild', args: ['owned'], only: 'typeahead' },
   { word: 'deposit', usage: 'deposit <name>', about: 'into the PC box', args: ['party'] },
+  { word: 'nickname', usage: 'nickname <name> [new]', about: 'name one; none clears', args: ['owned'] },
   { word: 'party', usage: 'party', about: 'your party' },
   { word: 'box', usage: 'box [name] [page]', about: 'the PC box, 30 a page', args: ['box'] },
   { word: 'find', usage: 'find <name>', about: 'search party and PC box', args: ['search'] },

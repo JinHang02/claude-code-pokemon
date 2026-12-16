@@ -1,5 +1,5 @@
 // The test world: a fake engine, network and store around the plugin, with made-up PokeAPI data, for any test file.
-import type { On } from 'claude-code'
+import type { EngineInterface, On } from 'claude-code'
 import { expect, mock } from 'claude-code/testing'
 
 import type { Stage } from '../hooks/evolution'
@@ -390,3 +390,24 @@ export const mountBand = ($: { ui: { mount: (t: never) => Promise<unknown> } }) 
     component: 'AbovePrompt',
     props: { hasSurvey: false, isWorking: false, maxRows: 30, bodyColumns: 80 },
   } as never)
+
+// An engine over a plain map, for the exported actions: the store works, the clock reads zero, the rest does nothing.
+export const engineOver = (store: Map<string, unknown>) => {
+  const part = (known: object) =>
+    new Proxy(known, { get: (t, k) => (k in t ? t[k as keyof typeof t] : async () => undefined) })
+  return new Proxy(
+    {
+      store: part({
+        keys: async () => [],
+        get: async (k: string) => store.get(k),
+        set: async (k: string, v: unknown) => void store.set(k, v),
+      }),
+      state: part({
+        get: async () => ({ value: undefined, version: 0 }),
+        set: async () => ({ isSet: true, version: 1 }),
+      }),
+      clock: part({ now: async () => 0 }),
+    },
+    { get: (t, k) => (k in t ? t[k as keyof typeof t] : part({})) },
+  ) as unknown as EngineInterface
+}

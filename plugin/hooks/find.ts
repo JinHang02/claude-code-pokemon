@@ -2,7 +2,7 @@
 // them at once, listing where each one is. It only reads the save.
 import { itemName } from './items'
 import { lookup, namedPick, slug, spell } from './lookup'
-import { didYouMean, LIST_MAX, namesOf, readLevel } from './members'
+import { didYouMean, isNicknamed, LIST_MAX, namesOf, readLevel } from './members'
 import type { Spot } from './members'
 import { BOX_PAGE, boxPages, displayName, nameOf } from './save'
 import type { Member, Save } from './save'
@@ -74,7 +74,10 @@ export function formatFind(s: Save, query: string, levelOf: (m: Member) => numbe
     const found = lookup(namesOf(all.map(p => p.member)), named, named.join(' '))
     const pick = namedPick(found, named)
     const start = named.join('-')
-    if (pick) {
+    if (all.some(p => isNicknamed(p.member, named))) {
+      isNamed = m => isNicknamed(m, named)
+      who = named.join(' ')
+    } else if (pick) {
       isNamed = m => m.species === pick.species && (pick.form === 'regular' || m.form === pick.form)
       who = displayName(pick.species, pick.form)
     } else if (all.some(p => slug(spell(p.member)).startsWith(start))) {

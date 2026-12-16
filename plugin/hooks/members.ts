@@ -27,6 +27,10 @@ export function namesOf(members: Member[]): Species[] {
 
 const wordsOf = (query: string) => slug(query).split('-').filter(Boolean)
 
+// Whether `m`'s nickname is what the words `named` spell.
+export const isNicknamed = (m: Member, named: string[]) =>
+  Boolean(m.nickname) && wordsOf(m.nickname ?? '').join(' ') === named.join(' ')
+
 // What a menu types to name one member exactly: ids are lowercase base36, so they survive `wordsOf` whole.
 export const memberQuery = (m: Member) => `id ${m.id}`
 
@@ -127,6 +131,9 @@ export function findMembers(
   const listed = isSpots(before) ? before : []
   const picked = listed.length > 1 && nth > 0 ? listed[nth - 1] : undefined
   if (picked) return { spot: picked }
+  // A nickname names its own one, before any species is looked up.
+  const nicked = pool.filter(p => isNicknamed(p.member, named) && (!wantsShiny || p.member.isShiny))
+  if (nicked.length) return nicked.length === 1 && nicked[0] ? { spot: nicked[0] } : { choices: nicked }
   const whole = matching(pool, named, wantsShiny)
   if (isSpots(whole)) return whole.length === 1 && whole[0] ? { spot: whole[0] } : { choices: whole }
   // Just one of the name before the number: 1 is that one (`porygon 1`).

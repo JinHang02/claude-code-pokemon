@@ -18,6 +18,7 @@ import { act, isAct, START } from './mart'
 import type { Act, MartItem, MartProps, MartState } from './mart'
 import { didYouMean, findMembers, formatChoices, inBox, isList, readLevel } from './members'
 import type { Found, Place, Spot } from './members'
+import { nicknameError } from './nickname'
 import { distance, guessItem, lookup, randomPick, readName, slug, spell, typedRest } from './lookup'
 import type { Pick, Species } from './lookup'
 import { classify, isTestOrBuild } from './reactions'
@@ -940,6 +941,45 @@ async function leadOwned($: EngineInterface, query: string): Promise<string | nu
     background($, learnEvolutions($))
   }
   return text || null
+}
+
+// The menu's rename: `name` is the nickname of the member with `id`, or none when empty.
+export async function setNickname($: EngineInterface, id: string, name: string): Promise<string> {
+  await sync($)
+  let text = ''
+  await mutate($, s => {
+    const kind = s.party.some(m => m.id === id) ? 'party' : 'box'
+    const m = s[kind]?.find(x => x.id === id)
+    text = m
+      ? (nicknameError(
+          s,
+          m,
+          name,
+          (species ?? []).map(n => n.name),
+        ) ?? '')
+      : 'That Pokémon is no longer there.'
+    if (!m || text) return s
+    const label = displayName(m.species, m.form)
+    text = name ? `${label} is now called ${name}.` : `${label} has no nickname now.`
+    const { nickname: _, ...rest } = m
+    const renamed = name ? { ...rest, nickname: name } : rest
+    return { ...s, [kind]: s[kind]?.map(x => (x.id === id ? renamed : x)) }
+  })
+  await refreshParty($)
+  return text
+}
+
+// `/pokemon nickname <pokémon> [name]`: the last word is the name; with just a Pokémon, its nickname is cleared.
+async function nicknameCommand($: EngineInterface, args: string): Promise<string> {
+  await sync($)
+  const words = args.trim().split(/\s+/).filter(Boolean)
+  if (!words.length) return 'Whose? /pokemon nickname <pokémon> <name>'
+  // A query naming one by its nickname is that whole query; else the last word is the new name.
+  const whole = pickIn(save, words.join(' '), ['party', 'box'], 'nickname ')
+  const named = typeof whole === 'string' && words.length > 1
+  const spot = named ? pickIn(save, words.slice(0, -1).join(' '), ['party', 'box'], 'nickname ') : whole
+  if (typeof spot === 'string') return spot
+  return setNickname($, spot.member.id, named ? (words[words.length - 1] ?? '') : '')
 }
 
 // The menu's swap: the boxed member takes the party member's slot, lead included, in one write. The box keeps its
@@ -3253,6 +3293,8 @@ async function pokemon($: EngineInterface, typed: string): Promise<string> {
       return addMember($, tail)
     case 'deposit':
       return depositMember($, tail)
+    case 'nickname':
+      return nicknameCommand($, tail)
     case 'remove':
     case 'release':
       return releaseOne($, tail, head.toLowerCase())
