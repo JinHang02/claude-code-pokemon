@@ -1,8 +1,13 @@
 // The party menu's state machine: which screen is open, what it lists, and what a key or click does next.
 // Pure: it returns what to run (MenuRun) and the wiring calls the real handlers, so no party rule lives here.
+// menuView draws it as a panel over the band's text rows, for dialog.tsx with MENU_KEYS.
+import { BLUE, BUTTON, HINT_GREY, INK, PANEL_BG, PANEL_EDGE, RED, wrap } from './dialogs'
+import type { DialogHit, DialogProps } from './dialogs'
+import { itemName } from './items'
 import { NICK_MAX } from './nickname'
 import { callOf, displayName, level, nameOf } from './save'
 import type { Member } from './save'
+import type { TextRun } from './sprite'
 
 export type MenuScreen = 'cmd' | 'summary' | 'items' | 'evolve' | 'swap' | 'name' | 'deposit' | 'release'
 // `at` is the time of the last input; `typed` is the nickname field, or the swap list's filter.
@@ -88,7 +93,7 @@ function rows(m: Menu, d: MenuData, narrow: boolean): Row[] {
     case 'items':
       return [
         ...(d.member.heldItem
-          ? [{ label: `TAKE ${d.member.heldItem}`, tone: 'blue' as const, go: () => run({ kind: 'take' }) }]
+          ? [{ label: `TAKE ${itemName(d.member.heldItem)}`, tone: 'blue' as const, go: () => run({ kind: 'take' }) }]
           : []),
         ...d.bag.map(([item, label, count, into]): Row => ({
           label: `${label} ×${count}`,
@@ -111,7 +116,7 @@ function rows(m: Menu, d: MenuData, narrow: boolean): Row[] {
       // Match the nickname or the species, as `/pokemon box eevee` does.
       const hit = (b: Member) => [callOf(b), displayName(b.species, b.form)].some(n => n.toLowerCase().startsWith(want))
       return d.box.filter(hit).map((b): Row => ({
-        label: `${nameOf(b)} Lv${level(b.xp)}${b.heldItem && !narrow ? ` · ${b.heldItem}` : ''}`,
+        label: `${nameOf(b)} Lv${level(b.xp)}${b.heldItem && !narrow ? ` · ${itemName(b.heldItem)}` : ''}`,
         go: () => run({ kind: 'swap', boxId: b.id }),
       }))
     }
@@ -146,7 +151,7 @@ export const entries = (m: Menu, d: MenuData, narrow: boolean) =>
   shown(m, d, narrow).map(({ label, tag, tone }) => ({ label, tag, tone }))
 
 // Columns, filled top to bottom then left to right.
-const columns = (m: Menu, narrow: boolean) =>
+export const columns = (m: Menu, narrow: boolean) =>
   m.screen === 'cmd'
     ? narrow
       ? 3
@@ -170,8 +175,9 @@ export function act(m: Menu, a: MenuAct, d: MenuData, narrow: boolean, now: numb
   }
   if (typeof a === 'object') {
     if ('typed' in a) {
-      if (m.screen === 'name')
-        return a.typed === '' && m.typed === '' ? back(m) : { menu: { ...m, typed: a.typed.slice(0, NICK_MAX) } }
+      if (a.typed === '' && m.typed === '' && (m.screen === 'name' || m.screen === 'swap')) return back(m)
+      // Typing moves the cursor back to SAVE, so Enter after typing never cancels.
+      if (m.screen === 'name') return { menu: { ...m, typed: a.typed.slice(0, NICK_MAX), sel: 0 } }
       return { menu: m.screen === 'swap' ? { ...m, typed: a.typed, page: 0, sel: 0 } : m }
     }
     const i = 'pick' in a ? a.pick : a.hover
@@ -198,4 +204,195 @@ export function act(m: Menu, a: MenuAct, d: MenuData, narrow: boolean, now: numb
       return { menu: j >= 0 && j < n ? { ...m, sel: j } : m }
     }
   }
+}
+
+// ── The panel, drawn over the band's text rows ──
+
+export const MENU_KEYS: Record<string, MenuAct> = {
+  up: 'up',
+  down: 'down',
+  left: 'left',
+  right: 'right',
+  return: 'enter',
+  x: 'close',
+  '<': 'prev',
+  ',': 'prev',
+  '>': 'next',
+  '.': 'next',
+}
+const without = (...keys: string[]) => Object.fromEntries(Object.entries(MENU_KEYS).filter(([k]) => !keys.includes(k)))
+// A text field types every letter, x too; a nickname may also hold '.', and the name screen has no pages to turn.
+const SWAP_KEYS = without('x')
+const NAME_KEYS = without('x', ',', '.')
+
+const EDGE = `#${PANEL_EDGE.toString(16).padStart(6, '0')}`
+const GOLD_INK = '#6b4a00'
+const TONE = { gold: GOLD_INK, red: RED, blue: BLUE }
+const WRAP = 44
+// A piece of an info line: [text, fg, bg].
+type Piece = [string, string, string?]
+
+// ✨ takes two cells in a terminal; the menu's other characters take one.
+const isWide = (ch: string) => /\p{Emoji_Presentation}/u.test(ch)
+const cellWidth = (text: string) => [...text].reduce((n, ch) => n + (isWide(ch) ? 2 : 1), 0)
+
+function screenOf(m: Menu, d: MenuData, narrow: boolean, room: number) {
+  const name = callOf(d.member).toUpperCase()
+  const say = (text: string, fg = INK): Piece[][] => wrap(text, room).map(l => [[l, fg]])
+  const at = { hint: 'x back', edge: EDGE, lines: [] as Piece[][] }
+  switch (m.screen) {
+    case 'cmd':
+      return {
+        ...at,
+        title: `${nameOf(d.member).toUpperCase()} Lv${d.level}`,
+        hint: 'x close',
+        lines: say(`What will you do with ${name}?`),
+      }
+    case 'summary':
+      return { ...at, title: `SUMMARY ${name}`, hint: '↵/x back', lines: d.summary.map((l): Piece[] => [[l, INK]]) }
+    case 'items': {
+      const isEmpty = entries(m, d, narrow).length === 1
+      return { ...at, title: `BAG: give to ${name}`, lines: isEmpty ? say('Nothing to give or take.', HINT_GREY) : [] }
+    }
+    case 'evolve':
+      return { ...at, title: `EVOLVE ${name}` }
+    case 'swap': {
+      const find: Piece[][] = [
+        [
+          ['Find: ', HINT_GREY],
+          [`${m.typed}▏`, INK],
+        ],
+      ]
+      return {
+        ...at,
+        title: `SWAP ${name} WITH…`,
+        hint: '⌫ back',
+        lines: m.typed ? find : say('Pick one, or type a name to find it.', HINT_GREY),
+      }
+    }
+    case 'name':
+      return {
+        ...at,
+        title: 'NICKNAME',
+        hint: '⌫ back',
+        lines: [
+          [[`Nickname for ${displayName(d.member.species, d.member.form)}:`, INK]],
+          [[` ${`${m.typed}▏`.padEnd(NICK_MAX + 1)} `, INK, BUTTON]],
+          ...say(`Up to ${NICK_MAX} letters. Empty: its own name.`, HINT_GREY),
+        ] as Piece[][],
+      }
+    case 'deposit':
+      return {
+        ...at,
+        title: `MOVE ${name} TO THE PC?`,
+        edge: BLUE,
+        lines: say(
+          'It keeps its level, XP and item, but earns no XP or friendship in the box. /pokemon add brings it back.',
+        ),
+      }
+    case 'release':
+      return {
+        ...at,
+        title: 'RELEASE',
+        edge: RED,
+        lines: [...say(`Release ${name} back to the wild?`, RED), ...say("This can't be undone.")],
+      }
+  }
+}
+
+// The panel's parts and full size on a band `bandWidth` wide; `narrow`: the band is under 11 rows.
+function layout(m: Menu, d: MenuData, bandWidth: number, narrow: boolean) {
+  const s = screenOf(m, d, narrow, Math.max(1, Math.min(WRAP, bandWidth - 4)))
+  const opts = entries(m, d, narrow)
+  const cols = columns(m, narrow)
+  const down = Math.ceil(opts.length / cols)
+  const colW = Math.max(0, ...opts.map(o => cellWidth(o.label) + (o.tag ? cellWidth(o.tag) + 1 : 0))) + 3
+  const p = pages(m, d, narrow)
+  const pager = p > 1 ? ` ◂ ${m.page + 1}/${p} ▸ ` : ''
+  const lineW = Math.max(0, ...s.lines.map(l => cellWidth(l.map(([t]) => t).join(''))))
+  const hintW = cellWidth(s.hint) + 4 + (pager ? cellWidth(pager) + 2 : 0)
+  const w = 4 + Math.max(lineW, colW * cols, cellWidth(s.title) + 4, hintW)
+  return { ...s, opts, cols, down, colW, pager, w, h: s.lines.length + down + 2 }
+}
+
+// The rows the panel wants on a band `columns` by `rows`, for growing the band while it is open.
+export const menuHeight = (m: Menu, d: MenuData, columns: number, rows: number) => layout(m, d, columns, rows < 11).h
+
+/**
+ * The band's text rows with the menu's panel drawn over them, beside the clicked Pokémon.
+ * @param anchor the clicked Pokémon's columns on the band.
+ * @returns null when the band can't hold the panel's border and choices: the menu closes.
+ */
+export function menuView(
+  menu: Menu,
+  d: MenuData,
+  band: TextRun[][],
+  anchor: { x: number; width: number },
+): DialogProps<MenuAct> | null {
+  const cells = band.map(row => row.flatMap(([t, fg, bg]) => [...t].map((ch): TextRun => [ch, fg, bg])))
+  const rows = cells.length
+  const bandWidth = cells[0]?.length ?? 0
+  const at = layout(menu, d, bandWidth, rows < 11)
+  // Info lines give way to a short band; the border and the choices can't.
+  const lines = at.lines.slice(0, Math.max(0, rows - at.down - 2))
+  const h = lines.length + at.down + 2
+  if (h > rows || at.colW * at.cols + 2 > bandWidth) return null
+  const w = Math.min(at.w, bandWidth)
+  const right = anchor.x + anchor.width + 1
+  const x = Math.max(0, Math.min(bandWidth - w, right + w <= bandWidth ? right : anchor.x - w - 1))
+  const y = Math.max(0, rows - 1 - h)
+  const inner = x + w - 1
+  const hits: DialogHit<MenuAct>[] = []
+  const put = (cx: number, cy: number, text: string, fg: string, bg = PANEL_BG, limit = x + w) => {
+    const row = cells[cy]!
+    for (const ch of text) {
+      const n = isWide(ch) ? 2 : 1
+      if (cx + n > limit) return
+      row[cx] = [ch, fg, bg]
+      if (n === 2) row[cx + 1] = ['', fg, bg]
+      cx += n
+    }
+  }
+  const bar = (l: string, r: string, fill: string) => `${l}${fill.repeat(w - 2)}${r}`
+  for (let r = 0; r < h; r++)
+    put(x, y + r, r === 0 ? bar('┌', '┐', '─') : r === h - 1 ? bar('└', '┘', '─') : bar('│', '│', ' '), at.edge)
+  put(x + 2, y, ` ${at.title} `, at.edge, PANEL_BG, inner)
+  put(Math.max(x + 1, x + w - 3 - cellWidth(at.hint)), y + h - 1, ` ${at.hint} `, at.edge, PANEL_BG, inner)
+  if (at.pager) {
+    // Each arrow takes its spaces with it: a target 3 cells wide.
+    const end = x + 2 + cellWidth(at.pager)
+    put(x + 2, y + h - 1, at.pager, at.edge, PANEL_BG, inner)
+    put(x + 2, y + h - 1, ' ◂ ', BLUE, PANEL_BG, inner)
+    put(end - 3, y + h - 1, ' ▸ ', BLUE, PANEL_BG, inner)
+    hits.push({ y: y + h - 1, x0: x + 2, x1: x + 5, act: 'prev' }, { y: y + h - 1, x0: end - 3, x1: end, act: 'next' })
+  }
+  lines.forEach((l, i) => {
+    let cx = x + 2
+    for (const [t, fg, bg] of l) {
+      put(cx, y + 1 + i, t, fg, bg, inner - 1)
+      cx += cellWidth(t)
+    }
+  })
+  at.opts.forEach((o, i) => {
+    const bg = i === menu.sel ? BUTTON : PANEL_BG
+    const fg = o.tone ? TONE[o.tone] : INK
+    // Column-major, as `act` moves the cursor: down a column, then across.
+    const ox = x + 1 + Math.floor(i / at.down) * at.colW
+    const oy = y + 1 + lines.length + (i % at.down)
+    put(ox, oy, ' '.repeat(at.colW), fg, bg, inner)
+    put(ox + 1, oy, `${i === menu.sel ? '▸' : ' '} ${o.label}`, fg, bg, inner)
+    if (o.tag) put(ox + 4 + cellWidth(o.label), oy, o.tag, GOLD_INK, bg, inner)
+    hits.push({ y: oy, x0: ox, x1: Math.min(ox + at.colW, inner), act: { pick: i } })
+  })
+  const out = cells.map(row => {
+    const runs: TextRun[] = []
+    for (const [t, fg, bg] of row) {
+      const last = runs[runs.length - 1]
+      if (last && last[1] === fg && last[2] === bg) last[0] += t
+      else runs.push([t, fg, bg])
+    }
+    return runs
+  })
+  const keys = menu.screen === 'name' ? NAME_KEYS : menu.screen === 'swap' ? SWAP_KEYS : MENU_KEYS
+  return { lines: out, hits, keys, typed: menu.typed }
 }

@@ -2,6 +2,7 @@
 import type { ClientModule } from 'claude-code'
 
 import type { DialogAct, DialogHit, DialogProps } from './dialogs'
+import type { MenuAct } from './party-menu'
 import { isShifted, typedBy } from './typing'
 
 export const KEYS: Record<string, DialogAct> = {
@@ -12,15 +13,17 @@ export const KEYS: Record<string, DialogAct> = {
   x: 'close',
 }
 
-const hitAt = (p: DialogProps, x: number, y: number): DialogHit | undefined =>
+const hitAt = (p: Props, x: number, y: number): DialogHit<Act> | undefined =>
   p.hits.find(h => h.y === y && x >= h.x0 && x < h.x1)
 
+type Act = DialogAct | MenuAct
+type Props = DialogProps<Act>
 type State = { typed: string; hover?: number }
 
-const keyAct = (key: string): DialogAct | undefined => (Object.hasOwn(KEYS, key) ? KEYS[key] : undefined)
+const keyAct = (keys: Record<string, Act>, key: string) => (Object.hasOwn(keys, key) ? keys[key] : undefined)
 
-const Dialog: ClientModule<DialogProps, State> = (p, s) => {
-  let typed = s.state?.typed ?? ''
+const Dialog: ClientModule<Props, State> = (p, s) => {
+  let typed = s.state?.typed ?? p.typed ?? ''
   let hover = s.state?.hover
   const keep = () => s.setState({ typed, ...(hover === undefined ? {} : { hover }) })
   s.onPointer(e => {
@@ -37,13 +40,19 @@ const Dialog: ClientModule<DialogProps, State> = (p, s) => {
   })
   s.onKey(e => {
     const isChord = Boolean(e.ctrl || e.meta)
-    const a = typed || isShifted(e) || isChord ? undefined : keyAct(e.key)
+    // The menu's keys act after typing too: its text fields still need Enter and the arrows.
+    const a = (typed && !p.keys) || isShifted(e) || isChord ? undefined : keyAct(p.keys ?? KEYS, e.key)
     if (a) {
       if (hover !== undefined) {
         hover = undefined
         keep()
       }
       return s.post({ act: a })
+    }
+    if (p.keys && e.key === 'backspace' && !isChord) {
+      typed = [...typed].slice(0, -1).join('')
+      keep()
+      return s.post({ typed })
     }
     const ch = typedBy(e)
     if (ch === null) return

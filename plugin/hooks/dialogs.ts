@@ -10,9 +10,16 @@ export type Dialog =
   | { kind: 'fresh'; isConfirming: boolean; isRestart: boolean; sel?: 0 | 1 }
 export type DialogAct = 'left' | 'right' | 'enter' | 'yes' | 'no' | 'close' | { pick: number } | { hover: number }
 export type DialogPost = { choose: string } | { keep: true } | { fresh: true }
-// A control: row `y`, columns `x0` to `x1` (exclusive).
-export type DialogHit = { y: number; x0: number; x1: number; act: DialogAct }
-export type DialogProps = { lines: TextRun[][]; hits: DialogHit[] }
+// A control: row `y`, columns `x0` to `x1` (exclusive). The party menu's controls carry its own acts (`A`).
+export type DialogHit<A = DialogAct> = { y: number; x0: number; x1: number; act: A }
+// `keys`: the key map in place of KEYS; with it, mapped keys act even after typing, and Backspace edits the text.
+// `typed`: the text field's text when the client opens.
+export type DialogProps<A = DialogAct> = {
+  lines: TextRun[][]
+  hits: DialogHit<A>[]
+  keys?: Record<string, A>
+  typed?: string
+}
 // `types` as in SPECIES (lower case); `sprite` absent while or when it can't be downloaded.
 export type StarterCard = { species: string; name: string; types: string[]; sprite?: Pixels }
 // `columns` and `rows`: the band's size in cells. `summary`: the pre-feature save, for the fresh-or-keep screen.
@@ -31,12 +38,12 @@ export const STARTER_SCENE_ROWS = 2 + MOCK_HEIGHT_ROWS
 
 const NAMES: readonly string[] = ['left', 'right', 'enter', 'yes', 'no', 'close']
 const PAPER = '#f4f1e6'
-const INK = '#222222'
-const BLUE = '#3a6ea5'
+export const INK = '#222222'
+export const BLUE = '#3a6ea5'
 const GREY = '#888888'
 const WHITE = '#ffffff'
-const BUTTON = '#d8d4c8'
-const RED = '#b3261e'
+export const BUTTON = '#d8d4c8'
+export const RED = '#b3261e'
 const PINK = '#ffd0c8'
 
 // The approved mockup, on its 5 px grid: one grid square per band pixel, so the picture between its title and hint
@@ -60,12 +67,12 @@ const BALL_WHITE = 0xf6f8fb
 const BALL_LINE = 0x24262e
 const GLOW = 0xffe28a
 const PANEL = 0xf8f8f0
-const PANEL_EDGE = 0x3a4a78
+export const PANEL_EDGE = 0x3a4a78
 const PANEL_TEXT = '#20232f'
 const TITLE_MESSAGE = '#d8ffd8'
-const HINT_GREY = '#6f6a60'
+export const HINT_GREY = '#6f6a60'
 const YES_RED = '#e3350d'
-const PANEL_BG = '#f8f8f0'
+export const PANEL_BG = '#f8f8f0'
 const CHIP_NORMAL: [string, string] = ['#e8e6dc', '#3d3a30']
 // [background, text] of each type's chip; grass, fire and water from the mockup.
 const CHIPS: Record<string, [string, string]> = {
@@ -212,7 +219,7 @@ function render(lines: Line[], columns: number, rows: number, fill: string, extr
 }
 
 // Words of `text` in lines at most `w` wide; a word longer than `w` is cut.
-function wrap(text: string, w: number): string[] {
+export function wrap(text: string, w: number): string[] {
   const out: string[] = []
   let line = ''
   for (const word of text.split(/\s+/).filter(Boolean)) {

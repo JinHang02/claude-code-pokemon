@@ -178,3 +178,26 @@ test('opening the name screen shows the current nickname, and typed text resets 
   expect(m).toMatchObject({ screen: 'name', typed: 'Sparky' })
   expect(act(m, 'close', d, false, 1).menu?.typed).toBe('')
 })
+
+test('typing on the name screen moves the cursor back to SAVE, so Enter after typing saves', () => {
+  const d = data()
+  const onCancel = act(at('name'), 'down', d, false, 1).menu!
+  const typed = act(onCancel, { typed: 'Zap' }, d, false, 1).menu!
+  expect(typed.sel).toBe(0)
+  expect(act(typed, 'enter', d, false, 1).run).toEqual({ kind: 'nickname', name: 'Zap' })
+})
+
+test('Backspace on an empty swap filter goes back, as on the name screen', () => {
+  const d = data()
+  expect(act(at('swap'), { typed: '' }, d, false, 1).menu?.screen).toBe('cmd')
+  expect(act(at('swap', { typed: 'c' }), { typed: '' }, d, false, 1).menu).toMatchObject({ screen: 'swap', typed: '' })
+})
+
+test('item labels name the item, not its id', () => {
+  const d = data({
+    member: member('pikachu', { heldItem: 'kings-rock' }),
+    box: [member('eevee', { heldItem: 'thunder-stone' })],
+  })
+  expect(labels(at('items'), d)[0]).toBe("TAKE King's Rock")
+  expect(labels(at('swap'), d)[0]).toMatch(/· Thunder Stone$/)
+})
