@@ -33,13 +33,13 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 import fixture_store as fs  # the store swap, shared with e2e/relay.py
 
-FIXTURE = fs.FIXTURE
 store, original = fs.swap_in()
 signal.signal(signal.SIGINT, lambda *_: sys.exit(130))
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+signal.signal(signal.SIGHUP, lambda *_: sys.exit(129))
 pid = None
 try:
-    fs.put(FIXTURE, store)
+    fs.put(fs.FIXTURE, store)
 
     pid, fd = pty.fork()
     if pid == 0:
@@ -100,6 +100,7 @@ try:
 finally:
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # nothing may stop the restore
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
     if pid:
         fs.kill_all(pid, fd)
     print(f'store restored: sha256 {fs.restore(store)} (original {original})')

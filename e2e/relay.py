@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Serve e2e/index.html (xterm.js) and relay it to `claude --plugin-dir plugin` running in a pty, so a browser test can
 click the real band. pty bytes go to the page as Server-Sent Events (base64 chunks, replayed from the start for a late
-page); the page's keystrokes and mouse bytes come back by POST /in. Binds 127.0.0.1 only; stops after 10 minutes.
+page); the page's keystrokes and mouse bytes come back by POST /in. Binds 127.0.0.1 only; /out and /in need the
+random token in the printed URL and the 127.0.0.1:PORT Host header (a web page or local user can't type into claude);
+stops after 10 minutes.
 
   python3 e2e/relay.py [--port 52700] [--cols 140 --rows 45]
 
 It runs on scripts/cpu-fixture.json through scripts/fixture_store.py, the same swap (backup, checks, byte-for-byte
 restore) that scripts/measure-cpu.py uses on the dev store. Needs `cd e2e && npm ci` once."""
-import argparse, base64, fcntl, os, pty, signal, struct, sys, termios, threading, time
+import argparse, base64, fcntl, hmac, os, pty, secrets, signal, struct, sys, termios, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
@@ -30,7 +33,9 @@ if not os.path.exists(FILES['/xterm.js'][0]):
     sys.exit('run `npm ci` in e2e/ first')
 
 chunks, cond, done = [], threading.Condition(), threading.Event()
+lock = threading.Lock()  # a POST never writes to fd once it is closed (its number may be reused)
 fd = None
+tok = secrets.token_urlsafe(16)
 
 
 def pump():
@@ -53,8 +58,18 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def allowed(self):
+        t = parse_qs(urlsplit(self.path).query).get('t', [''])[0]
+        ok = hmac.compare_digest(t, tok) and self.headers.get('Host') == f'127.0.0.1:{a.port}'
+        if not ok:
+            self.send_error(403)
+        return ok
+
     def do_GET(self):
-        if self.path == '/out':
+        path = urlsplit(self.path).path
+        if path == '/out':
+            if not self.allowed():
+                return
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Cache-Control', 'no-store')
@@ -74,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
                         return
             except OSError:
                 return
-        f = FILES.get(self.path)
+        f = FILES.get(path)
         if not f:
             return self.send_error(404)
         body = open(f[0], 'rb').read()
@@ -85,20 +100,27 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        if self.path != '/in':
+        if urlsplit(self.path).path != '/in':
             return self.send_error(404)
+        if not self.allowed():
+            return
         n = int(self.headers.get('Content-Length') or 0)
         if n > 65536:
             return self.send_error(413)
-        os.write(fd, self.rfile.read(n))  # xterm's onData string, as UTF-8
+        body = self.rfile.read(n)
+        with lock:
+            if done.is_set():
+                return self.send_error(410)
+            os.write(fd, body)  # xterm's onData string, as UTF-8
         self.send_response(204)
         self.end_headers()
 
 
 store, original = fs.swap_in()
-pid = None
+pid = server = None
 signal.signal(signal.SIGINT, lambda *_: sys.exit(130))
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+signal.signal(signal.SIGHUP, lambda *_: sys.exit(129))
 try:
     fs.put(fs.FIXTURE, store)
     pid, fd = pty.fork()
@@ -110,15 +132,19 @@ try:
     os.kill(pid, signal.SIGWINCH)
     threading.Thread(target=pump, daemon=True).start()
     server = ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
-    server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(f'http://127.0.0.1:{a.port}  (claude pid {pid}; stops in 10 min or when claude exits; Ctrl-C to stop now)', flush=True)
+    print(f'http://127.0.0.1:{a.port}/?t={tok}  (claude pid {pid}; stops in 10 min or when claude exits; Ctrl-C to stop now)', flush=True)
     end = time.time() + 600
     while time.time() < end and not done.is_set():
         time.sleep(0.25)
 finally:
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # nothing may stop the restore
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    with lock:
+        done.set()
+    if server:
+        threading.Thread(target=server.shutdown).start()
     if pid:
         fs.kill_all(pid, fd)
     print(f'store restored: sha256 {fs.restore(store)} (original {original})')

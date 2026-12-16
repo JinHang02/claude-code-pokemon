@@ -7,12 +7,23 @@ click the real band at real speed and read `window.term.buffer.active`.
 
 ```bash
 cd e2e && npm ci          # once: @xterm/xterm 6.0.0, the only dependency
-python3 e2e/relay.py      # from the repo root; http://127.0.0.1:52700, stops after 10 minutes or on Ctrl-C
+python3 e2e/relay.py      # from the repo root; add --port N, --cols N, --rows N
 ```
+
+It prints `http://127.0.0.1:52700/?t=<token>`: open exactly that URL (`/in` and `/out` refuse anything without the token or
+with another Host, so no web page or other local user can type into claude). It stops after 10 minutes, or stop it with
+Ctrl-C or `kill -INT <pid>` so it restores your save; never `kill -9`. After a crash, kill the leftover `claude` and run
+the relay again: it restores the backup first.
+
+It refuses to start while your own `claude --plugin-dir` is running (it would swap the store under it).
 
 What a test needs to know:
 
-- Size the browser window to at least 1300x820 so every cell of the 140x45 terminal is on screen.
+- One page at a time, and don't reload it: a reload replays the whole output and xterm answers claude's old terminal queries
+  again.
+- Size the browser window to at least 1300x820 so every cell of the 140x45 terminal is on screen. A 1-based (col, row)
+  cell is at pixel `x = box.x + (col - 0.5) * box.width / cols`, `y = box.y + (row - 0.5) * box.height / rows`, with `box`
+  the bounding box of `.xterm-screen`.
 - The band draws pixel art until the pointer touches it. Move over the strip row above the scene (row 24, columns 70 and 71
   alternating) and click within 2 s; the sprites walk, so try a few cells (rows 28-32) until "What will you do" shows.
 - Click at real speed: mouse down, about 110 ms, mouse up.

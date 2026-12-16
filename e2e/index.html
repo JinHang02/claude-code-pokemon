@@ -11,9 +11,9 @@
     const term = new Terminal({ cols: +q.get('cols') || 140, rows: +q.get('rows') || 45 })
     window.term = term
     term.open(document.getElementById('t'))
-    const post = d => fetch('/in', { method: 'POST', body: d }).catch(e => console.error(e))
+    const post = d => fetch('/in' + location.search, { method: 'POST', body: d }).catch(e => console.error(e))
     term.onData(post) // typed keys, mouse reports, and xterm's answers to the app's queries
-    const es = new EventSource('/out')
+    const es = new EventSource('/out' + location.search)
     es.onmessage = e => term.write(Uint8Array.from(atob(e.data), c => c.charCodeAt(0)))
     es.addEventListener('end', () => es.close())
   </script>

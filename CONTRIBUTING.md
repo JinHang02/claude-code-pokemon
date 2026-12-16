@@ -23,6 +23,7 @@ claude plugin validate plugin/.claude-plugin/plugin.json --strict   # manifest a
 claude plugin test plugin       # the test suite
 npx prettier@3.9.9 --check .    # formatting (use --write to fix)
 python3 scripts/measure-cpu.py <label>   # CPU of the band over 60 s, if you changed what it draws
+python3 -m unittest scripts/test_fixture_store.py   # if you changed the store swap (temp HOME, fake store)
 ```
 
 To click the real band from a browser test (Playwright), see [`e2e/README.md`](e2e/README.md).
