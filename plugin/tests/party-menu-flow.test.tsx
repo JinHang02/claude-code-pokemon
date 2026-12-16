@@ -356,6 +356,52 @@ test('NICKNAME names it as /pokemon nickname does', KIT, async ($, on) => {
   expect(w.saveNow().party[1]?.nickname).toBe('Sparky')
 })
 
+test('a refused nickname keeps the field open with its text, and says why', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'NICKNAME')
+  // The field's keys (x a letter) reach the client with its next drawing.
+  await band.redraw()
+  for (const key of ['b', 'o', 'x']) await band.key({ key, in: 'menu' })
+  await band.key({ key: 'return', in: 'menu' })
+  expect(last(w.toasts)).toBe('"box" is a command word. Pick another name.')
+  expect(await menuText(band)).toContain('box▏')
+  await band.key({ key: 'y', in: 'menu' })
+  await band.key({ key: 'return', in: 'menu' })
+  expect(last(w.toasts)).toBe('Eevee is now called boxy.')
+  expect(await isMenuOpen(band)).toBe(false)
+})
+
+test(
+  'typing a prompt into the open Bag closes the menu and puts it in the prompt; nothing is given',
+  KIT,
+  async ($, on) => {
+    const box = { text: '' }
+    on('prompt.fill', async (_$, e) => {
+      box.text = e.mode === 'replace' ? e.text : box.text + e.text
+      return { isFilled: true }
+    })
+    const saved = pair({ bag: { 'fire-stone': 1 } })
+    const { w, band } = await setUp($ as never, on as never, saved)
+    await clickOn(band, EEVEE[0], w.clock)
+    await choose(band, 'ITEM')
+    await band.redraw()
+    // A key that reaches the client before it is gone follows the first one there.
+    for (const key of ['/', 'p']) await band.key({ key, in: 'menu' })
+    expect(box.text).toBe('/p')
+    expect(await isMenuOpen(band)).toBe(false)
+    expect(w.saveNow().bag?.['fire-stone']).toBe(1)
+    expect(w.saveNow().party[1]?.species).toBe('eevee')
+  },
+)
+
+test('SUMMARY shows the Pokédex number without waiting for the species list', KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair())
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'SUMMARY')
+  expect(await menuText(band)).toContain('#133 · Normal')
+})
+
 test('PET makes it happy and writes nothing', KIT, async ($, on) => {
   const { w, band } = await setUp($ as never, on as never, pair())
   const before = JSON.stringify(w.saveNow())

@@ -10,8 +10,17 @@ import type { Member } from './save'
 import type { TextRun } from './sprite'
 
 export type MenuScreen = 'cmd' | 'summary' | 'items' | 'evolve' | 'swap' | 'name' | 'deposit' | 'release'
-// `at` is the time of the last input; `typed` is the nickname field, or the swap list's filter.
-export type Menu = { id: string; screen: MenuScreen; sel: number; page: number; typed: string; at: number }
+// `at` is the time of the last input; `typed` is the nickname field, or the swap list's filter; `from` the command a
+// screen was opened by, where the cursor goes back to.
+export type Menu = {
+  id: string
+  screen: MenuScreen
+  sel: number
+  page: number
+  typed: string
+  at: number
+  from: number
+}
 export type MenuData = {
   member: Member
   level: number
@@ -22,6 +31,8 @@ export type MenuData = {
   evolvesNow: string[]
   canEvolve: boolean
   isStopped: boolean
+  // How it evolves, as SUMMARY says it.
+  evolves: string
   summary: string[]
 }
 export type MenuRun =
@@ -35,6 +46,8 @@ export type MenuRun =
   | { kind: 'nickname'; name: string }
   | { kind: 'deposit' }
   | { kind: 'release' }
+  // Typed where the menu has no text field: meant for the prompt.
+  | { kind: 'prompt'; text: string }
 // `typed` is the whole new text of the field, so Backspace on an empty field arrives as '' again.
 export type MenuAct =
   | 'up'
@@ -61,9 +74,20 @@ type Result = { menu: Menu | null; run?: MenuRun }
 
 export const MENU_IDLE_MS = 60_000
 
-export const openMenu = (id: string, now: number): Menu => ({ id, screen: 'cmd', sel: 0, page: 0, typed: '', at: now })
+export const openMenu = (id: string, now: number): Menu => ({
+  id,
+  screen: 'cmd',
+  sel: 0,
+  page: 0,
+  typed: '',
+  at: now,
+  from: 0,
+})
 
-const to = (m: Menu, screen: MenuScreen, typed = ''): Result => ({ menu: { ...m, screen, sel: 0, page: 0, typed } })
+const to = (m: Menu, screen: MenuScreen, typed = ''): Result => {
+  const from = m.screen === 'cmd' ? m.sel : m.from
+  return { menu: { ...m, screen, sel: screen === 'cmd' ? from : 0, page: 0, typed, from } }
+}
 const run = (r: MenuRun): Result => ({ menu: null, run: r })
 const back = (m: Menu): Result => (m.screen === 'cmd' ? { menu: null } : to(m, 'cmd'))
 const CANCEL: Row = { label: 'CANCEL', go: back }
@@ -129,7 +153,8 @@ function rows(m: Menu, d: MenuData, narrow: boolean): Row[] {
       }))
     }
     case 'name':
-      return [{ label: 'SAVE', go: m => run({ kind: 'nickname', name: m.typed }) }, CANCEL]
+      // The field stays open until the name is saved, so a refused one can be fixed (register.tsx closes it).
+      return [{ label: 'SAVE', go: m => ({ menu: m, run: { kind: 'nickname', name: m.typed } }) }, CANCEL]
     case 'deposit':
     case 'release':
       return [
@@ -183,10 +208,13 @@ export function act(m: Menu, a: MenuAct, d: MenuData, narrow: boolean, now: numb
   }
   if (typeof a === 'object') {
     if ('typed' in a) {
-      if (a.typed === '' && m.typed === '' && (m.screen === 'name' || m.screen === 'swap')) return back(m)
+      // A letter where there is no field was meant for the prompt: the menu closes, so the keys go back there too.
+      if (m.screen !== 'name' && m.screen !== 'swap')
+        return a.typed ? { menu: null, run: { kind: 'prompt', text: a.typed } } : { menu: m }
+      if (a.typed === '' && m.typed === '') return back(m)
       // Typing moves the cursor back to SAVE, so Enter after typing never cancels.
       if (m.screen === 'name') return { menu: { ...m, typed: a.typed.slice(0, NICK_MAX), sel: 0 } }
-      return { menu: m.screen === 'swap' ? { ...m, typed: a.typed, page: 0, sel: 0 } : m }
+      return { menu: { ...m, typed: a.typed, page: 0, sel: 0 } }
     }
     const i = 'pick' in a ? a.pick : a.hover
     if (!(i >= 0 && i < n)) return { menu: m }
@@ -252,13 +280,13 @@ function screenOf(m: Menu, d: MenuData, narrow: boolean, room: number) {
         lines: say(`What will you do with ${name}?`),
       }
     case 'summary':
-      return { ...at, title: `SUMMARY ${name}`, hint: '↵/x back', lines: d.summary.map((l): Piece[] => [[l, INK]]) }
+      return { ...at, title: `SUMMARY ${name}`, hint: '↵/x back', lines: d.summary.flatMap(l => say(l)) }
     case 'items': {
       const isEmpty = entries(m, d, narrow).length === 1
       return { ...at, title: `BAG: give to ${name}`, lines: isEmpty ? say('Nothing to give or take.', HINT_GREY) : [] }
     }
     case 'evolve':
-      return { ...at, title: `EVOLVE ${name}` }
+      return { ...at, title: `EVOLVE ${name}`, lines: d.evolvesNow.length ? [] : say(d.evolves, HINT_GREY) }
     case 'swap': {
       const find: Piece[][] = [
         [
@@ -402,5 +430,13 @@ export function menuView(
   })
   const keys = menu.screen === 'name' || menu.screen === 'swap' ? TEXT_KEYS : MENU_KEYS
   const box = { x0: x, y0: y, x1: x + w, y1: y + h }
-  return { lines: out, hits, keys, typed: menu.typed, box, ...(menu.screen === 'name' ? { max: NICK_MAX } : {}) }
+  return {
+    lines: out,
+    hits,
+    keys,
+    typed: menu.typed,
+    field: menu.screen,
+    box,
+    ...(menu.screen === 'name' ? { max: NICK_MAX } : {}),
+  }
 }

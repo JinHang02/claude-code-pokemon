@@ -19,15 +19,24 @@ const hitAt = (p: Props, x: number, y: number): DialogHit<Act> | undefined =>
 
 type Act = DialogAct | MenuAct
 type Props = DialogProps<Act>
-type State = { typed: string; hover?: number }
+type State = { typed: string; hover?: number; field?: string }
 
 const keyAct = (keys: Record<string, Act>, key: string) => (Object.hasOwn(keys, key) ? keys[key] : undefined)
 
 const Dialog: ClientModule<Props, State> = (p, s) => {
-  // With keys the menu's model owns the text: it caps it and empties it on a new screen.
-  let typed = p.keys ? (p.typed ?? '') : (s.state?.typed ?? '')
+  // On one field the text is the client's own: keys come faster than the props that answer them. A new field starts
+  // from the model's text (empty, or the nickname it holds).
+  const kept = s.state?.field === p.field ? s.state : undefined
+  let typed = kept ? kept.typed : (p.typed ?? '')
   let hover = s.state?.hover
-  const keep = () => s.setState({ typed, ...(hover === undefined ? {} : { hover }) })
+  const keep = () =>
+    s.setState({
+      typed,
+      ...(hover === undefined ? {} : { hover }),
+      ...(p.field === undefined ? {} : { field: p.field }),
+    })
+  // Noted now, or a screen left and come back to with no key between would still show the old text.
+  if (!kept && p.field !== undefined) keep()
   s.onPointer(e => {
     const hit = hitAt(p, e.x, e.y)
     if (e.type === 'move') {
@@ -61,13 +70,15 @@ const Dialog: ClientModule<Props, State> = (p, s) => {
     }
     if (p.keys && e.key === 'backspace' && !isChord) {
       typed = [...typed].slice(0, -1).join('')
+      keep()
       return s.post({ typed })
     }
     const ch = typedBy(e)
     // A letter the field won't take is not kept either, or a Backspace after it would seem to do nothing.
     if (ch === null || [...typed].length >= (p.max ?? Infinity)) return
-    typed += ch
-    if (!p.keys) keep()
+    // A run typed fast or pasted comes as one key: cut it at the field's end, as the model would.
+    typed = [...(typed + ch)].slice(0, p.max).join('')
+    keep()
     s.post({ typed })
   })
   const { Box, Text } = s.elements

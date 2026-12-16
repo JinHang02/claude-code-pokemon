@@ -18,7 +18,7 @@ export function nicknameError(s: Save, target: Member, name: string, species: st
   if (!/^[A-Za-z0-9'.-]+$/.test(name)) return "A nickname uses letters, digits, ' - and . only, with no spaces."
   if (!/[A-Za-z]/.test(name)) return 'A nickname needs a letter.'
   const key = name.toLowerCase()
-  if (SUBCOMMANDS.has(key) || /^(?:lv|level)\.?\d*$/.test(key)) return `"${name}" is a word /pokemon reads itself.`
+  if (SUBCOMMANDS.has(key) || /^(?:lv|level)\.?\d*$/.test(key)) return `"${name}" is a command word. Pick another name.`
   if (itemById(slug(name))) return `"${name}" is an item name.`
   if (species.some(n => plain(n) === plain(name))) return `"${name}" is a species name.`
   const taken = [...s.party, ...(s.box ?? [])].some(

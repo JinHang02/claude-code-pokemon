@@ -13,14 +13,15 @@ export type DialogPost = { choose: string } | { keep: true } | { fresh: true }
 // A control: row `y`, columns `x0` to `x1` (exclusive). The party menu's controls carry its own acts (`A`).
 export type DialogHit<A = DialogAct> = { y: number; x0: number; x1: number; act: A }
 // `keys`: the key map in place of KEYS; with it, mapped keys act even after typing, and Backspace edits the text.
-// `typed`: the text field's text when the client opens, `max` the most letters it takes. `top`: the band row this
-// strip starts on, for a click past the hits, which a client with `keys` reports in the band's rows unless it falls
-// in `box` (band rows too, x1 and y1 exclusive), the panel itself.
+// `typed`: the text field's text when the client opens or `field` (which screen's text it is) changes, `max` the most
+// letters it takes. `top`: the band row this strip starts on, for a click past the hits, which a client with `keys`
+// reports in the band's rows unless it falls in `box` (band rows too, x1 and y1 exclusive), the panel itself.
 export type DialogProps<A = DialogAct> = {
   lines: TextRun[][]
   hits: DialogHit<A>[]
   keys?: Record<string, A>
   typed?: string
+  field?: string
   max?: number
   top?: number
   box?: { x0: number; y0: number; x1: number; y1: number }

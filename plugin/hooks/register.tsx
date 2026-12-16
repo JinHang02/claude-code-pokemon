@@ -329,6 +329,9 @@ let bandEventAt = -Infinity
 let isFullscreen = false
 // The party menu open on one of the party (party-menu.ts).
 let menu: Menu | null = null
+// How much of the menu client's text has gone to the prompt since typing closed the menu: keys that reach the client
+// before it is gone follow.
+let menuPassed = 0
 // Text while a wild Pokémon can be aimed at, or while the pointer is over the fullscreen band (or a menu is open on
 // it) with no visitor out.
 const canAim = () =>
@@ -3101,6 +3104,7 @@ async function clickBand($: EngineInterface, click: Click) {
   // Its own menu stays as it is, whatever screen it shows.
   if (menu?.id === m.id) return
   menu = openMenu(m.id, await readClock($))
+  menuPassed = 0
   status = pet(status, at.party)
   $.ui.invalidate('ui.render')
 }
@@ -3125,10 +3129,17 @@ function menuData(m: Member): MenuData {
   const into = (st: Stage | undefined) => (st ? speciesName(st.species) : undefined)
   const due = isReady && readyContext ? dueIn(s, m, readyContext) : []
   const types = SPECIES[m.species]?.types ?? []
-  const dex = (species ?? []).findIndex(p => p.name === m.species)
+  // SPECIES is in the downloaded list's order, Pokédex order: no wait for the download.
+  const dex = Object.keys(SPECIES).indexOf(m.species)
   const next = xpForLevel(lv + 1)
   const filled = lv < MAX_LEVEL ? Math.floor(((m.xp - xpForLevel(lv)) / (next - xpForLevel(lv))) * 10) : 10
-  const evolves = isReady ? 'ready to evolve' : evolvesText(m)
+  const ways = isReady ? 'ready to evolve' : evolvesText(m)
+  const evolves =
+    ways === 'everstone'
+      ? "Won't evolve while it holds the everstone"
+      : ways
+        ? `${ways[0]?.toUpperCase()}${ways.slice(1)}`
+        : 'Evolution: not known yet'
   return {
     member: m,
     level: lv,
@@ -3139,15 +3150,12 @@ function menuData(m: Member): MenuData {
     evolvesNow: [...new Set(due.map(st => speciesName(st.species)))],
     canEvolve: Boolean(m.next?.some(st => st.way.kind !== 'shed')),
     isStopped: m.heldItem === 'everstone',
+    evolves,
     summary: [
       `Lv ${lv} ${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)} ${xpToNext(m.xp)}`,
       `Together ${formatSpan(m.togetherMs ?? 0)} · friendship ${friendship(m.togetherMs ?? 0)}%`,
       `Holds ${m.heldItem ? withArticle(itemName(m.heldItem)) : 'nothing'}`,
-      evolves === 'everstone'
-        ? "Won't evolve while it holds the everstone"
-        : evolves
-          ? `${evolves[0]?.toUpperCase()}${evolves.slice(1)}`
-          : 'Evolution: not known yet',
+      evolves,
       [dex >= 0 ? `#${dex + 1}` : '', types.map(titleCase).join('/')].filter(Boolean).join(' · '),
     ],
   }
@@ -3162,6 +3170,11 @@ function anchorOf(id: string) {
 
 // A key, click or typing in the menu: its next screen, and what to run.
 async function menuActOn($: EngineInterface, a: MenuAct) {
+  if (!menu && menuPassed && typeof a === 'object' && 'typed' in a) {
+    const more = a.typed.slice(menuPassed)
+    menuPassed = Math.max(menuPassed, a.typed.length)
+    return more ? toPrompt($, more, 'the party menu') : undefined
+  }
   const m = menu && menuOf(menu)
   if (!menu || !m || !band) return
   const id = menu.id
@@ -3170,6 +3183,11 @@ async function menuActOn($: EngineInterface, a: MenuAct) {
     menu = next.menu
     $.ui.invalidate('ui.render')
   } else closeMenu($)
+  // As in the Mart: Claude Code gives the keys back to the prompt once the client holding them is gone.
+  if (next.run?.kind === 'prompt') {
+    menuPassed = next.run.text.length
+    return toPrompt($, next.run.text, 'the party menu')
+  }
   // In the background: an evolution can take a while, and the menu's input goes on meanwhile.
   if (next.run) background($, runMenu($, next.run, id))
 }
@@ -3201,6 +3219,9 @@ async function runMenu($: EngineInterface, run: MenuRun, id: string): Promise<vo
                   ? `evolve ${q} ${run.into}`
                   : `${run.kind} ${q}`,
           )
+  // A saved name closes the field; a refused one leaves it open with its text to fix.
+  const isNamed = run.kind === 'nickname' && view().party.find(p => p.id === id)?.nickname === (run.name || undefined)
+  if (isNamed && menu?.id === id && menu.screen === 'name') closeMenu($)
   // An evolution's screen or animation has told it already, as for a command answering late.
   if (!shownAnswers.delete(text)) $.ui.toast(text)
 }

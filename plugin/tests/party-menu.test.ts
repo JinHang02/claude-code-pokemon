@@ -16,6 +16,7 @@ const data = (over: Partial<MenuData> = {}): MenuData => ({
   evolvesNow: [],
   canEvolve: true,
   isStopped: false,
+  evolves: 'Evolves with a Thunder Stone',
   summary: [],
   ...over,
 })
@@ -92,6 +93,16 @@ test('typing in the swap list keeps names that start with it and resets the page
   expect(labels(act(at('swap'), { typed: 'zz' }, d, false, 1).menu!, d)).toEqual(['CANCEL'])
 })
 
+test('back from a screen, by x, CANCEL, NO or Enter on SUMMARY, puts the cursor on the choice that opened it', () => {
+  const d = data()
+  const open = (sel: number) => act(at('cmd', { sel }), 'enter', d, false, 1).menu!
+  expect(act(open(7), 'close', d, false, 1).menu).toMatchObject({ screen: 'cmd', sel: 7 })
+  expect(act(open(8), 'enter', d, false, 1).menu).toMatchObject({ screen: 'cmd', sel: 8 })
+  expect(act(open(0), 'enter', d, false, 1).menu).toMatchObject({ screen: 'cmd', sel: 0 })
+  const evolve = act(at('cmd'), { pick: 3 }, d, false, 1).menu!
+  expect(act({ ...evolve, sel: 1 }, 'enter', d, false, 1).menu).toMatchObject({ screen: 'cmd', sel: 3 })
+})
+
 test('close goes back one screen, then closes; the idle limit closes too', () => {
   const d = data()
   expect(act(at('swap', { typed: 'c' }), 'close', d, false, 1).menu).toMatchObject({ screen: 'cmd', typed: '', sel: 0 })
@@ -161,8 +172,9 @@ test('the name screen: letters (x too) fill the field up to 12, Enter saves, CAN
   const m = act(at('name'), { typed: 'x' }, d, false, 1).menu!
   expect(m).toMatchObject({ screen: 'name', typed: 'x' })
   expect(act(m, { typed: 'abcdefghijklmnop' }, d, false, 1).menu?.typed).toBe('abcdefghijkl')
-  expect(act(act(m, { typed: 'xy' }, d, false, 1).menu!, 'enter', d, false, 1)).toEqual({
-    menu: null,
+  // SAVE keeps the field open: a refused name stays there to fix; a saved one closes it (register.tsx).
+  expect(act(act(m, { typed: 'xy' }, d, false, 1).menu!, 'enter', d, false, 1)).toMatchObject({
+    menu: { screen: 'name', typed: 'xy' },
     run: { kind: 'nickname', name: 'xy' },
   })
   expect(act(at('name'), 'enter', d, false, 1).run).toEqual({ kind: 'nickname', name: '' })
@@ -185,6 +197,20 @@ test('typing on the name screen moves the cursor back to SAVE, so Enter after ty
   const typed = act(onCancel, { typed: 'Zap' }, d, false, 1).menu!
   expect(typed.sel).toBe(0)
   expect(act(typed, 'enter', d, false, 1).run).toEqual({ kind: 'nickname', name: 'Zap' })
+})
+
+test('typing on a screen with no text field closes the menu and hands the text to the prompt', () => {
+  const d = data()
+  for (const screen of ['cmd', 'summary', 'items', 'evolve', 'deposit', 'release'] as const) {
+    expect(act(at(screen), { typed: '/p' }, d, false, 1), screen).toEqual({
+      menu: null,
+      run: { kind: 'prompt', text: '/p' },
+    })
+    // Backspace there types nothing: the menu stays.
+    expect(act(at(screen), { typed: '' }, d, false, 1).menu?.screen, screen).toBe(screen)
+  }
+  expect(act(at('name'), { typed: 'p' }, d, false, 1).menu).toMatchObject({ screen: 'name', typed: 'p' })
+  expect(act(at('swap'), { typed: 'p' }, d, false, 1).menu).toMatchObject({ screen: 'swap', typed: 'p' })
 })
 
 test('Backspace on an empty swap filter goes back, as on the name screen', () => {

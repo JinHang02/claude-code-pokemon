@@ -37,13 +37,15 @@ const data = (over: Partial<MenuData> = {}): MenuData => ({
   evolvesNow: ['raichu'],
   canEvolve: true,
   isStopped: false,
+  evolves: 'Evolves with a Thunder Stone',
   summary: [
     'Level      Lv 24  No. 025 · Electric',
     'XP         ████████░░░░ 340/600',
     "Holds      King's Rock",
     'Together   1d 3h 8m',
     'Friendship ♥♥♥♥♥♥♥♥♥♥',
-    'Evolves    with a Thunder Stone',
+    // As long as Eevee's: a line past the panel's width wraps, or the panel would cover the clicked one.
+    'Evolves with a Water Stone or with friendship by day (♥ 0%, 10h to go) or with friendship at night (♥ 0%, 10h to go)',
   ],
   ...over,
 })
@@ -186,6 +188,13 @@ test('text-field screens let every letter type: no x in their keys, and the hint
   })
 })
 
+test('EVOLVE with nothing ready says how it evolves, as SUMMARY does; with one ready, it does not', () => {
+  const none = text(menuView(at('evolve'), data({ evolvesNow: [] }), band(140, 11), ANCHOR)!).join('\n')
+  expect(none).toContain('Evolves with a Thunder Stone')
+  const ready = text(menuView(at('evolve'), data(), band(140, 11), ANCHOR)!).join('\n')
+  expect(ready).not.toContain('Evolves with a Thunder Stone')
+})
+
 test('the name screen shows the field with its text, and hands that text to the client as it opens', () => {
   const p = menuView(at('name', { typed: 'Sparky' }), data(), band(60, 9), ANCHOR)!
   expect(text(p).join('\n')).toContain('Sparky▏')
@@ -287,7 +296,7 @@ test('with keys, mapped keys still act after typing, and Backspace edits the tex
   d.key({ key: 'down' })
   d.key({ key: '>' })
   d.key({ key: 'backspace' })
-  expect(d.posts).toEqual([{ typed: 'Spax' }, { act: 'enter' }, { act: 'down' }, { act: 'next' }, { typed: 'Sp' }])
+  expect(d.posts).toEqual([{ typed: 'Spax' }, { act: 'enter' }, { act: 'down' }, { act: 'next' }, { typed: 'Spa' }])
 })
 
 // The client and the model together, as the band runs them: each post acts on the menu, which redraws the client.
@@ -308,13 +317,26 @@ test('with keys, the model owns the text: its 12-letter cap holds, and a new scr
   for (const ch of 'abcdefghijklmno') h.c.key({ key: ch })
   h.c.key({ key: 'backspace' })
   expect(h.menu().typed).toBe('abcdefghijk')
-  // Letters on the command screen go nowhere; the name field opened after them is empty, with no re-keying.
+  // The name field opened from the command screen is empty, with no re-keying.
   const cmd = hosted(at('cmd', { sel: 6 }), d)
-  cmd.c.key({ key: 'z' })
   cmd.c.key({ key: 'return' })
   expect(cmd.menu().screen).toBe('name')
   cmd.c.key({ key: 'q' })
   expect(cmd.menu().typed).toBe('q')
+})
+
+test('letters typed faster than the menu redraws all arrive, in order; a new screen starts from its own text', () => {
+  const name = { lines: LINES, hits: [], keys: MENU_KEYS, typed: '', field: 'name', max: 12 }
+  // The host hasn't answered yet: each key redraws the client with the props it had.
+  const d = mount(name)
+  for (const ch of 'Sparky2') d.key({ key: ch })
+  d.key({ key: 'backspace' })
+  expect(d.posts.at(-2)).toEqual({ typed: 'Sparky2' })
+  expect(d.posts.at(-1)).toEqual({ typed: 'Sparky' })
+  d.redraw({ ...name, field: 'cmd' })
+  d.redraw({ ...name, typed: 'Pre' })
+  d.key({ key: 'z' })
+  expect(d.posts.at(-1)).toEqual({ typed: 'Prez' })
 })
 
 test('a full field takes no more letters: Backspace after one takes off a letter shown, redrawn or not', () => {
