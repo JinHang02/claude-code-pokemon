@@ -159,6 +159,34 @@ test('a click on your own Pokémon opens its menu; a click on empty band opens n
   expect(await menuText(band)).toContain('What will you do with EEVEE?')
 })
 
+test(
+  'hovered, the whole party stands still where it is; 2 s after the pointer leaves, it walks on',
+  KIT,
+  async ($, on) => {
+    const { w, band } = await setUp($ as never, on as never, pair())
+    const where = async () => {
+      const { lines } = await rowsOf(band, 'aim')
+      return [find(lines, PIKA[0]), find(lines, EEVEE[0])]
+    }
+    await wake(band)
+    // A tick to stop them.
+    await w.clock.advance(250)
+    await wake(band)
+    const first = await where()
+    // Hovering on: still awake, still standing.
+    for (let t = 0; t < 4000; t += 250) {
+      await w.clock.advance(250)
+      if (t % 1000 === 0) await wake(band)
+    }
+    await band.redraw()
+    expect(await where()).toEqual(first)
+    // Let go: asleep, they walk; woken again, they stand where they got to.
+    for (let t = 0; t < WAKE_MS + 6000; t += 250) await w.clock.advance(250)
+    await wake(band)
+    expect(await where()).not.toEqual(first)
+  },
+)
+
 test('the clicked one stands still facing front while its menu is open', KIT, async ($, on) => {
   // Alone, so no one walks in front of it.
   const { w, band } = await setUp($ as never, on as never, { ...emptySave(), party: [member('eevee')] })

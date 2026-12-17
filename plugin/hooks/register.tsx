@@ -3251,8 +3251,9 @@ async function tick($: EngineInterface) {
     wildAt = now + between(...WILD_EVERY)
     background($, spawnWild($))
   }
-  const held = menu ? fitted.keys.indexOf(menu.id) : -1
-  if ((status.held ?? -1) !== held) status = { ...status, held }
+  // Awake with no visitor, the party stands still: walking at the awake band's 2.5 fps looked laggy.
+  const held = isAiming && !status.wild
+  if (Boolean(status.held) !== held) status = { ...status, held }
   status = step(
     status,
     band.columns,
