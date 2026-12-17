@@ -4014,13 +4014,10 @@ export const register: Register = on => {
             />
           ))
         : scene
-    // A blank row above and a static row of grass below, outside the picture so they never freeze its feet. The top
-    // one is blank: the sky's top row repeated read as a second layer and stretched the sun's glow into a shaft.
+    // A blank row above and below the picture that only hears the pointer, outside it so they never freeze its feet.
+    // Blank: an edge row of the scene repeated read as a second layer and stretched the sun, flowers and feet.
     const hasEdges = edges > 0
-    const edge = (y: number) => {
-      const row = img.pixels.slice(y * img.width, (y + 1) * img.width)
-      return textRows({ pixels: [...row, ...row], width: img.width, height: 2 })
-    }
+    const blank = { lines: [[[' '.repeat(total), '', '']]] }
     // No button while a wild Pokémon is out, aimable or not: the Mart would hold up the catch.
     const hasPills = Boolean(button) && !isButtonHidden
     if (!hasEdges && !hasPills) return isAiming ? <Box flexDirection="column">{layer}</Box> : scene
@@ -4031,19 +4028,9 @@ export const register: Register = on => {
     const top = hasEdges ? 1 : 0
     return (
       <Box flexDirection="column">
-        {hasEdges && (
-          <Client
-            key="edge0"
-            module="./aim.tsx"
-            width={total}
-            height={1}
-            props={{ lines: [[[' '.repeat(total), '', '']]] }}
-          />
-        )}
+        {hasEdges && <Client key="edge0" module="./aim.tsx" width={total} height={1} props={blank} />}
         {layer}
-        {hasEdges && (
-          <Client key="edge1" module="./aim.tsx" width={total} height={1} props={{ lines: edge(img.height - 1) }} />
-        )}
+        {hasEdges && <Client key="edge1" module="./aim.tsx" width={total} height={1} props={blank} />}
         {hasPills && (
           <Box position="absolute" top={top} left={0}>
             <Client

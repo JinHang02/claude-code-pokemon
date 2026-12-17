@@ -62,13 +62,19 @@ test('a fullscreen band asleep is the scene Raster between two one-row text stri
 })
 
 test(
-  'the strip above the scene is blank, so the sky does not grow a second layer or stretch the sun',
+  'both strips are blank, so no edge row of the scene is repeated (a second sky layer, a stretched sun or feet)',
   KIT,
   async ($, on) => {
     await begin($, on, player())
-    const top = (await layers(await mountAt($, true))).find(n => n.props?.key === 'edge0')
-    const runs = (top?.props?.props as { lines: [string, string, string][][] }).lines.flat()
-    expect(runs.every(([text, fg, bg]) => text.trim() === '' && !fg && !bg)).toBe(true)
+    const strips = (await layers(await mountAt($, true))).filter(n => /^edge/.test(n.props?.key ?? ''))
+    expect(strips).toHaveLength(2)
+    for (const strip of strips) {
+      const runs = (strip.props?.props as { lines: [string, string, string][][] }).lines.flat()
+      expect(
+        runs.every(([text, fg, bg]) => text.trim() === '' && !fg && !bg),
+        strip.props?.key,
+      ).toBe(true)
+    }
   },
 )
 
