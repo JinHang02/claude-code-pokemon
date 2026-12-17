@@ -4014,7 +4014,8 @@ export const register: Register = on => {
             />
           ))
         : scene
-    // A static row of sky above and of grass below, outside the picture so they never freeze its feet.
+    // A blank row above and a static row of grass below, outside the picture so they never freeze its feet. The top
+    // one is blank: the sky's top row repeated read as a second layer and stretched the sun's glow into a shaft.
     const hasEdges = edges > 0
     const edge = (y: number) => {
       const row = img.pixels.slice(y * img.width, (y + 1) * img.width)
@@ -4030,7 +4031,15 @@ export const register: Register = on => {
     const top = hasEdges ? 1 : 0
     return (
       <Box flexDirection="column">
-        {hasEdges && <Client key="edge0" module="./aim.tsx" width={total} height={1} props={{ lines: edge(0) }} />}
+        {hasEdges && (
+          <Client
+            key="edge0"
+            module="./aim.tsx"
+            width={total}
+            height={1}
+            props={{ lines: [[[' '.repeat(total), '', '']]] }}
+          />
+        )}
         {layer}
         {hasEdges && (
           <Client key="edge1" module="./aim.tsx" width={total} height={1} props={{ lines: edge(img.height - 1) }} />

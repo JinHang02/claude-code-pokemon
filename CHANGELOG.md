@@ -23,7 +23,7 @@ This file is the source of truth for what the plugin does. Every feature, fix an
   letters, digits, `'` `.` (no spaces or hyphens), at least one letter; never a species, an item, a word `/pokemon`
   reads, or a name another of yours has. `/pokemon party` and `box` show `Sparky (Pikachu)`, every command accepts a
   nickname, and messages use it. Every `/pokemon` command works as before.
-- In fullscreen the band is 2 rows taller: a strip of sky above the scene and grass below. While the band is awake
+- In fullscreen the band is 2 rows taller: a blank row above the scene and a strip of grass below. While the band is awake
   (hovered, or a menu open) it redraws at 2.5 frames a second, so the Pokémon walk more slowly then.
 - CPU, per core, measured with `scripts/measure-cpu.py` against a mouse-away run in the same minutes: mouse away is
   unchanged from before; hovering adds about 3 points and a menu open about 0 (measured at night).

@@ -62,6 +62,17 @@ test('a fullscreen band asleep is the scene Raster between two one-row text stri
 })
 
 test(
+  'the strip above the scene is blank, so the sky does not grow a second layer or stretch the sun',
+  KIT,
+  async ($, on) => {
+    await begin($, on, player())
+    const top = (await layers(await mountAt($, true))).find(n => n.props?.key === 'edge0')
+    const runs = (top?.props?.props as { lines: [string, string, string][][] }).lines.flat()
+    expect(runs.every(([text, fg, bg]) => text.trim() === '' && !fg && !bg)).toBe(true)
+  },
+)
+
+test(
   'a pointer move on a strip wakes the whole band as text, and it sleeps 2 s after the last band event',
   KIT,
   async ($, on) => {
