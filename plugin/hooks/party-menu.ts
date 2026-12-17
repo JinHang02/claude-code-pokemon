@@ -391,7 +391,10 @@ export function menuView(
   for (let r = 0; r < h; r++)
     put(x, y + r, r === 0 ? bar('┌', '┐', '─') : r === h - 1 ? bar('└', '┘', '─') : bar('│', '│', ' '), at.edge)
   put(x + 2, y, ` ${at.title} `, at.edge, PANEL_BG, inner)
-  put(Math.max(x + 1, x + w - 3 - widthOf(at.hint)), y + h - 1, ` ${at.hint} `, at.edge, PANEL_BG, inner)
+  const hx = Math.max(x + 1, x + w - 3 - widthOf(at.hint))
+  put(hx, y + h - 1, ` ${at.hint} `, at.edge, PANEL_BG, inner)
+  // The hint reads like a button, so clicking it does what `x` does.
+  hits.push({ y: y + h - 1, x0: hx, x1: Math.min(hx + widthOf(at.hint) + 2, inner), act: 'close' })
   if (at.pager) {
     // Each arrow takes its spaces with it: a target 3 cells wide.
     const end = x + 2 + widthOf(at.pager)

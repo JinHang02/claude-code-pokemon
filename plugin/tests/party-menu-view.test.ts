@@ -115,6 +115,15 @@ test('each option and both pager arrows have a hit on their own text', () => {
   expect(lines.find(l => l.includes('└'))).toContain(' ◂ 1/4 ▸ ')
 })
 
+test('the back/close hint in the bottom border is a button that goes back', () => {
+  for (const screen of ['cmd', 'items', 'swap', 'summary'] as const) {
+    const p = menuView(at(screen), data(), band(140, 11), ANCHOR)!
+    const h = p.hits.find(h => h.act === 'close')
+    expect(h, screen).toBeDefined()
+    expect([...text(p)[h!.y]!].slice(h!.x0, h!.x1).join(''), screen).toMatch(/ (x|↵\/x|⌫) (back|close) /)
+  }
+})
+
 test('the hint and the pager share the bottom border at 60 columns without touching', () => {
   for (const screen of ['items', 'swap'] as const) {
     const bottom = text(menuView(at(screen), data(), band(60, 9), ANCHOR)!).find(l => l.includes('└'))!
