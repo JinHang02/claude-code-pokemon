@@ -347,7 +347,9 @@ function layout(m: Menu, d: MenuData, bandWidth: number, narrow: boolean) {
 }
 
 // The rows the panel wants on a band `columns` by `rows`, for growing the band while it is open.
-export const menuHeight = (m: Menu, d: MenuData, columns: number, rows: number) => layout(m, d, columns, rows < 11).h
+// The band's rows for the panel: its own, and the top row (the region and ₽ pills) and bottom row it keeps clear.
+export const menuHeight = (m: Menu, d: MenuData, columns: number, rows: number) =>
+  layout(m, d, columns, rows < 11).h + 2
 
 /**
  * The band's text rows with the menu's panel drawn over them, beside the clicked Pokémon.
@@ -364,8 +366,9 @@ export function menuView(
   const rows = cells.length
   const bandWidth = cells[0]?.length ?? 0
   const at = layout(menu, d, bandWidth, rows < 11)
-  // Info lines give way to a short band; the border and the choices can't.
-  const lines = at.lines.slice(0, Math.max(0, rows - at.down - 2))
+  // Info lines give way to a short band, keeping its top row (the pills) and bottom row clear; the border and the
+  // choices can't.
+  const lines = at.lines.slice(0, Math.max(0, rows - at.down - 4))
   const h = lines.length + at.down + 2
   if (h > rows || at.colW * at.cols + 2 > bandWidth) return null
   const w = Math.min(at.w, bandWidth)

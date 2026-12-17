@@ -210,15 +210,30 @@ test('the name screen shows the field with its text, and hands that text to the 
   expect(p.typed).toBe('Sparky')
 })
 
+test('the panel keeps off the top row, where the region and ₽ pills sit, and off the bottom row', () => {
+  const long = data({ summary: Array.from({ length: 20 }, (_, i) => `line ${i}`) })
+  for (const [columns, rows] of [
+    [60, 9],
+    [60, 11],
+    [140, 11],
+  ] as const)
+    for (const screen of ['cmd', 'summary', 'items', 'swap'] as const) {
+      const lines = text(menuView(at(screen), long, band(columns, rows), ANCHOR)!)
+      const label = `${screen} at ${columns}×${rows}`
+      expect(lines[0]!.trim(), label).toBe('')
+      expect(lines[rows - 1]!.trim(), label).toBe('')
+    }
+})
+
 test('a band too short for the panel even at the starter rows gives null, and menuHeight says what it needs', () => {
   expect(menuView(at('cmd'), data(), band(140, 3), ANCHOR)).toBeNull()
   expect(menuView(at('cmd'), data(), band(20, 11), ANCHOR)).toBeNull()
   const need = menuHeight(at('cmd'), data(), 140, 11)
-  expect(need).toBe(8)
+  expect(need).toBe(10)
   expect(menuView(at('cmd'), data(), band(140, need), ANCHOR)).not.toBeNull()
   // A long summary is cut to the band rather than closing the menu.
   const long = data({ summary: Array.from({ length: 20 }, (_, i) => `line ${i}`) })
-  expect(menuHeight(at('summary'), long, 140, 11)).toBe(22)
+  expect(menuHeight(at('summary'), long, 140, 11)).toBe(24)
   expect(menuView(at('summary'), long, band(140, 11), ANCHOR)).not.toBeNull()
 })
 

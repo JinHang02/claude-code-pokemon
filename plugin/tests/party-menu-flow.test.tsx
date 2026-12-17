@@ -284,7 +284,10 @@ test('ITEM gives a stone that evolves it, refuses one it cannot use, and takes w
   await choose(band, 'ITEM')
   expect(await menuText(band)).toContain('→ Vaporeon')
   await choose(band, 'Water Stone')
-  for (let i = 0; i < 40 && !w.saveNow().party.some(m => m.species === 'vaporeon'); i++) await w.clock.advance(250)
+  // The band grew for the menu, so the evolution screen plays, and its toast comes as it ends.
+  const evolved = () => w.toasts.some(t => /Eevee evolved into Vaporeon!/.test(t))
+  for (let i = 0; i < 80 && !evolved(); i++) await w.clock.advance(250)
+  expect(w.saveNow().party.some(m => m.species === 'vaporeon')).toBe(true)
   // Told once: the animation's own toast says it, as for /pokemon give.
   expect(w.toasts.filter(t => /Eevee evolved into Vaporeon!/.test(t))).toHaveLength(1)
 })
