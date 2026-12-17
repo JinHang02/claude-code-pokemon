@@ -117,8 +117,14 @@ async function wake(band: Band) {
 async function clickOn(band: Band, rgb: number, clock: { advance: (ms: number) => Promise<void> }) {
   await wake(band)
   let at = find((await rowsOf(band, 'aim')).lines, rgb)
-  // Another may stand in front of it: wait for it to walk out.
-  for (let i = 0; i < 40 && !at; i++) {
+  // Another may stand in front of it, and awake they all stand still: a click on empty band wakes a dozing party, then
+  // the band sleeps so they walk, then look again.
+  for (let i = 0; i < 20 && !at; i++) {
+    const { lines, hits } = await rowsOf(band, 'aim')
+    await band.post(emptyCell(lines, hits), { in: 'aim' })
+    for (let t = 0; t < WAKE_MS + 4000; t += 250) await clock.advance(250)
+    // Woken, a tick turns it to text.
+    await wake(band)
     await clock.advance(250)
     await wake(band)
     at = find((await rowsOf(band, 'aim')).lines, rgb)
@@ -476,7 +482,16 @@ test('SUMMARY shows the Pokédex number without waiting for the species list', K
   const { w, band } = await setUp($ as never, on as never, pair())
   await clickOn(band, EEVEE[0], w.clock)
   await choose(band, 'SUMMARY')
-  expect(await menuText(band)).toContain('#133 · Normal')
+  expect(await menuText(band)).toContain('#133 · Eevee · Normal')
+})
+
+test("SUMMARY names a nicknamed one's species", KIT, async ($, on) => {
+  const { w, band } = await setUp($ as never, on as never, pair({}, { nickname: 'Sparky' }))
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'SUMMARY')
+  const text = await menuText(band)
+  expect(text).toContain('SUMMARY SPARKY')
+  expect(text).toContain('#133 · Eevee · Normal')
 })
 
 test('PET makes it happy and writes nothing', KIT, async ($, on) => {

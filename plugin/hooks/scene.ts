@@ -533,15 +533,8 @@ export function step(
   const isStill = Boolean(mood) || s.isCompacting || asleep || alert > 0
   const camp = s.camp && { t: s.camp.t + 1, x: s.camp.x ?? Math.max(0, Math.round(width / 2) - Math.ceil(FIRE_W / 2)) }
   // The lead stays at its boulder or its digging, the rest roam on (or gather at the campfire).
-  // Held, each stands still once clear of those before it in the party: one over another walks on, so both can be
-  // clicked; the earlier one stands, or the two could walk in step for good.
-  const isClear = (i: number) =>
-    s.actors.every((o, j) => {
-      const a = s.actors[i]!
-      return j >= i || a.x + (widths[i] ?? 1) <= o.x || o.x + (widths[j] ?? 1) <= a.x
-    })
   let actors = s.actors.map((scene, i) =>
-    s.held && isClear(i)
+    s.held
       ? hold(scene)
       : isStill || (i === 0 && (s.strength || s.stash !== undefined))
         ? { ...scene, v: 0, t: scene.t + 1 }

@@ -737,23 +737,6 @@ test('held (the band awake), the whole party stands still facing front; let go, 
   expect(free.actors.map(a => a.x)).not.toEqual([10, 30])
 })
 
-test('held, one standing over another walks on until it is clear, so the one behind can be clicked', () => {
-  const s: Status = {
-    ...still,
-    held: true,
-    actors: [
-      { ...newScene(10), facing: 1, roam: walk, v: 0.25 },
-      { ...newScene(12), facing: 1, roam: walk, v: 0.25 },
-    ],
-  }
-  const w = [SPRITE.width, SPRITE.width]
-  const after = run(s, 400, w)
-  const [a, b] = after.actors
-  expect(a!.x + w[0]! <= b!.x || b!.x + w[1]! <= a!.x).toBe(true)
-  // Clear, they stay put.
-  expect(run(after, 40, w).actors.map(x => x.x)).toEqual(after.actors.map(x => x.x))
-})
-
 test('a pat makes that one hop once with a heart floating up, and nothing else changes', () => {
   const s: Status = { ...still, held: true }
   const petted = pet(s, 0)

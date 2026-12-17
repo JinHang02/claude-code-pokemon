@@ -3163,7 +3163,10 @@ function menuData(m: Member): MenuData {
       `Together ${formatSpan(m.togetherMs ?? 0)} · friendship ${friendship(m.togetherMs ?? 0)}%`,
       `Holds ${m.heldItem ? withArticle(itemName(m.heldItem)) : 'nothing'}`,
       evolves,
-      [dex >= 0 ? `#${dex + 1}` : '', types.map(titleCase).join('/')].filter(Boolean).join(' · '),
+      // The species by name too, as the games' summary does: the title shows a nickname.
+      [dex >= 0 ? `#${dex + 1}` : '', displayName(m.species, m.form), types.map(titleCase).join('/')]
+        .filter(Boolean)
+        .join(' · '),
     ],
   }
 }
