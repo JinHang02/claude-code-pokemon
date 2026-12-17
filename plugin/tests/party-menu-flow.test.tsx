@@ -1,6 +1,7 @@
 // The party menu in the band: a click on one of your own Pokémon opens its menu (fullscreen, no wild Pokémon out),
 // each choice runs the command it stands for and toasts its answer, and the menu closes by a click elsewhere, by itself
-// after a minute without input, or when a prompt is sent.
+// after a minute without input, when a prompt is sent, or when the prompt is edited (a paste).
+import type { PromptEditInput } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import { BUTTON, PANEL_BG } from '../hooks/dialogs'
@@ -623,6 +624,35 @@ test('a prompt sent closes the menu', KIT, async ($, on) => {
   await $.prompt.submit({ text: 'hi' } as never)
   expect(await isMenuOpen(band)).toBe(false)
 })
+
+test(
+  'a paste or an edit in the prompt closes the menu, so Enter sends the prompt and picks nothing',
+  KIT,
+  async ($, on) => {
+    on('prompt.edit', async (_$, e) => ({ text: e.text + e.inputText, cursor: e.text.length + e.inputText.length }))
+    const { w, band } = await setUp($ as never, on as never, pair())
+    // The engine raises prompt.edit as the person edits; the test's `$` calls it the same way, untyped here.
+    const prompt = ($ as unknown as { prompt: { edit: (e: PromptEditInput) => Promise<unknown> } }).prompt
+    const edit = (inputText: string, text = '') =>
+      prompt.edit({
+        origin: { kind: 'composer' },
+        text,
+        cursor: text.length,
+        start: text.length,
+        end: text.length,
+        inputText,
+      })
+    await clickOn(band, EEVEE[0], w.clock)
+    await edit('a pasted line')
+    await band.redraw()
+    expect(await isMenuOpen(band)).toBe(false)
+    // A bare cursor move edits nothing: the menu stays.
+    await clickOn(band, EEVEE[0], w.clock)
+    await edit('', 'hi')
+    await band.redraw()
+    expect(await isMenuOpen(band)).toBe(true)
+  },
+)
 
 test('no wild visitor comes while a menu is open', SLOW, async ($, on) => {
   on('turn.start', async (_$, e) => ({ turnId: (e as { turnId: string }).turnId }))

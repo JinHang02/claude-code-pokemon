@@ -10,14 +10,14 @@ This file is the source of truth for what the plugin does. Every feature, fix an
 
 ### Added: the party menu
 
-- In fullscreen mode, moving the mouse over the band wakes it, and a click on one of your own walking Pokémon opens a
+- In fullscreen mode, moving the mouse over the band wakes it, and a click on one of your own Pokémon opens a
   Gen-3-style menu beside it: SUMMARY, ITEM, PET, EVOLVE, LEAD, SWAP W/ PC, NICKNAME, MOVE TO PC, RELEASE and CANCEL,
   each shown only when it applies. MOVE TO PC and RELEASE ask first, with NO as the default. Long lists page
   (`◂ 1/3 ▸`), and the SWAP list filters as you type.
 - Mouse first: click the panel once to give it the keys, then `↑` `↓`, `Enter`, `x` (back, then close) and `<` `>`
   (pages). In NICKNAME and the SWAP filter every letter types, and `Backspace` on an empty field goes back. `Esc`
-  returns the keys to the prompt. The menu closes on `x`, a click on empty band, 60 seconds idle or the next prompt or
-  slash command.
+  returns the keys to the prompt. The menu closes on `x`, a click on empty band, 60 seconds idle, the next prompt or
+  slash command, or a paste or edit in the prompt (so the `Enter` that sends it never picks in the menu).
 - While a wild Pokémon is out, clicks throw a ball as before and no menu opens.
 - `/pokemon nickname <pokémon> [name]` names one of yours; no name clears it. 12 characters at most, one word of
   letters, digits, `'` `.` (no spaces or hyphens), at least one letter; never a species, an item, a word `/pokemon`

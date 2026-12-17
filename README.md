@@ -372,7 +372,7 @@ In the Mart: click into it, then `↑` `↓` choose, `←` `→` change tabs, `-
 
 ## Click your own Pokémon
 
-In Claude Code's fullscreen mode, move the mouse over the band and it wakes. Click one of your walking Pokémon and a menu opens beside it, in the style of the Gen 3 games:
+In Claude Code's fullscreen mode, move the mouse over the band and it wakes. Click one of your Pokémon and a menu opens beside it, in the style of the Gen 3 games:
 
 - **SUMMARY:** level and XP to go, time together, held item, how it evolves, its number and types.
 - **ITEM:** give it something from your Bag, or take its item back.
@@ -386,7 +386,7 @@ In Claude Code's fullscreen mode, move the mouse over the band and it wakes. Cli
 
 Each entry shows only when it applies. A long list pages: `◂ 1/3 ▸`.
 
-Mouse first: after the click that opened it, click the panel once to give it the keys. Then `↑` `↓` choose, `Enter` picks, `x` goes back (and closes the menu from the first screen), and `<` `>` turn pages. In the NICKNAME box and the SWAP filter every letter types, `x` too, and `Backspace` on an empty field goes back. `Esc` gives the keys back to the prompt; so does typing anywhere else in the menu: the menu closes and what you typed goes to the prompt. The menu also closes on a click on empty band, after 60 seconds idle, and when you send your next prompt or slash command.
+Mouse first: after the click that opened it, click the panel once to give it the keys. Then `↑` `↓` choose, `Enter` picks, `x` goes back (and closes the menu from the first screen), and `<` `>` turn pages. In the NICKNAME box and the SWAP filter every letter types, `x` too, and `Backspace` on an empty field goes back. `Esc` gives the keys back to the prompt; so does typing anywhere else in the menu: the menu closes and what you typed goes to the prompt. The menu also closes on a click on empty band, after 60 seconds idle, when you send your next prompt or slash command, and when you paste or edit text in the prompt, so the `Enter` that sends it never picks in the menu.
 
 While a wild Pokémon is out, a click throws a ball as before and no menu opens.
 

@@ -3741,6 +3741,12 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // A paste (or any edit) in the prompt closes the menu: holding the keys, it would take the Enter meant to send it.
+  on('prompt.edit', async ($, e, next) => {
+    if (menu && (e.inputText || e.end > e.start)) closeMenu($)
+    return next(e)
+  })
+
   on('turn.start', async ($, e, next) => {
     // A subagent's turn ends with no main turn.complete of its own: it counts as activity, not as Claude working.
     feel(e.agentId ? 'activity' : 'turn-start')

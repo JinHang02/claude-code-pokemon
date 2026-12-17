@@ -11,7 +11,8 @@ python3 e2e/relay.py      # from the repo root; add --port N, --cols N, --rows N
 ```
 
 It prints `http://127.0.0.1:52700/?t=<token>`: open exactly that URL (`/in` and `/out` refuse anything without the token or
-with another Host, so no web page or other local user can type into claude). It stops after 10 minutes, or stop it with
+with another Host, so no web page or other local user can type into claude). The token is the only guard, and claude
+runs there with your own permission mode (auto mode included): keep the URL to yourself and stop the relay when done. It stops after 10 minutes, or stop it with
 Ctrl-C or `kill -INT <pid>` so it restores your save; never `kill -9`. After a crash, kill the leftover `claude` and run
 the relay again: it restores the backup first.
 
