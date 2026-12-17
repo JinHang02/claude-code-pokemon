@@ -334,6 +334,9 @@ let menuName = ''
 // How much of the menu client's text has gone to the prompt since typing closed the menu: keys that reach the client
 // before it is gone follow.
 let menuPassed = 0
+// The menu's compact layout, decided once from the scene's own height (not the band grown for the panel), so the band's
+// height, the panel and a page turn all use the same one.
+let isMenuNarrow = false
 // Text while a wild Pokémon can be aimed at, or while the pointer is over the fullscreen band (or a menu is open on
 // it) with no visitor out.
 const canAim = () =>
@@ -3190,7 +3193,7 @@ async function menuActOn($: EngineInterface, a: MenuAct) {
   const m = menu && menuOf(menu)
   if (!menu || !m || !band) return
   const id = menu.id
-  const next = menuAct(menu, a, menuData(m), band.rows < 11, now)
+  const next = menuAct(menu, a, menuData(m), isMenuNarrow, now)
   if (next.menu) {
     menu = next.menu
     $.ui.invalidate('ui.render')
@@ -3921,8 +3924,8 @@ export const register: Register = on => {
     }
     const opened = member && isFullscreen && !isVisited() ? member : null
     const data = opened && menuData(opened)
-    const room = Math.min(e.props.maxRows, STARTER_ROWS) - edges
-    const shown = menu && data ? { menu, data, rows: menuHeight(menu, data, total, room) } : null
+    isMenuNarrow = fits < 11
+    const shown = menu && data ? { menu, data, rows: menuHeight(menu, data, total, fits) } : null
     // Out of fullscreen there is no menu: it closes rather than hold its Pokémon still out of sight.
     if (!shown) closeMenu($)
     // A screen keeps the band's height while it plays, however the party changes under it.
@@ -3989,7 +3992,8 @@ export const register: Register = on => {
     // then the button is gone.
     const scene = <Raster key="scene" columns={total} rows={rows} cells={cells} />
     // The menu's panel over the text band, beside its Pokémon; a band that can't hold it closes it.
-    const panel = isAiming && shown ? menuView(shown.menu, shown.data, textRows(img), anchorOf(shown.menu.id)) : null
+    const panel =
+      isAiming && shown ? menuView(shown.menu, shown.data, textRows(img), anchorOf(shown.menu.id), isMenuNarrow) : null
     if (shown && !panel) closeMenu($)
     // The click layer is the whole picture, the button's corner included: anything narrower leaves that corner blank,
     // and a click there is a throw like any other.

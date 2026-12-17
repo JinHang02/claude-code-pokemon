@@ -24,9 +24,10 @@ This file is the source of truth for what the plugin does. Every feature, fix an
   reads, or a name another of yours has. `/pokemon party` and `box` show `Sparky (Pikachu)`, every command accepts a
   nickname, and messages use it. Every `/pokemon` command works as before.
 - In fullscreen the band is 2 rows taller: a blank row above the scene and one below. While the band is awake
-  (hovered, or a menu open) it redraws at 2.5 frames a second, so the Pokémon walk more slowly then.
+  (hovered, or a menu open) it redraws at 2.5 frames a second, and your Pokémon stand still, facing you, until 2 s
+  after the pointer leaves. One hidden behind another can be clicked once they have walked apart.
 - CPU, per core, measured with `scripts/measure-cpu.py` against a mouse-away run in the same minutes: mouse away is
-  unchanged from before; hovering adds about 3 points and a menu open about 0 (measured at night).
+  unchanged from before; hovering adds about 3 to 6 points, and a menu open about 0 (measured at night).
 - Limitation: an older version of the mod reading a save with nicknames ignores them and drops them on its next save.
 
 ## [1.10.0] - 2026-11-25

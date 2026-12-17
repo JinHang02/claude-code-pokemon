@@ -346,14 +346,16 @@ function layout(m: Menu, d: MenuData, bandWidth: number, narrow: boolean) {
   return { ...s, opts, cols, down, colW, pager, w, h: s.lines.length + down + 2 }
 }
 
-// The rows the panel wants on a band `columns` by `rows`, for growing the band while it is open.
-// The band's rows for the panel: its own, and the top row (the region and ₽ pills) and bottom row it keeps clear.
+// The band's rows for the panel, `columns` wide, laid out compact when the scene alone is under 11 rows: its own, and
+// the top row (the region and ₽ pills) and bottom row it keeps clear. Measured on the first page, the fullest, so a page
+// turn keeps the band's height.
 export const menuHeight = (m: Menu, d: MenuData, columns: number, rows: number) =>
-  layout(m, d, columns, rows < 11).h + 2
+  layout({ ...m, page: 0 }, d, columns, rows < 11).h + 2
 
 /**
  * The band's text rows with the menu's panel drawn over them, beside the clicked Pokémon.
  * @param anchor the clicked Pokémon's columns on the band.
+ * @param narrow the compact layout; give the one `act` and `menuHeight` were given, or pages and height disagree.
  * @returns null when the band can't hold the panel's border and choices: the menu closes.
  */
 export function menuView(
@@ -361,11 +363,12 @@ export function menuView(
   d: MenuData,
   band: TextRun[][],
   anchor: { x: number; width: number },
+  narrow = band.length < 11,
 ): DialogProps<MenuAct> | null {
   const cells = band.map(row => row.flatMap(([t, fg, bg]) => [...t].map((ch): TextRun => [ch, fg, bg])))
   const rows = cells.length
   const bandWidth = cells[0]?.length ?? 0
-  const at = layout(menu, d, bandWidth, rows < 11)
+  const at = layout(menu, d, bandWidth, narrow)
   // Info lines give way to a short band, keeping its top row (the pills) and bottom row clear; the border and the
   // choices can't.
   const lines = at.lines.slice(0, Math.max(0, rows - at.down - 4))

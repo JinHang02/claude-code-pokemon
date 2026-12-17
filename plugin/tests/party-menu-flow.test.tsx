@@ -212,11 +212,15 @@ test('a click on empty band closes the menu, a click on another of yours opens i
   const { w, band } = await setUp($ as never, on as never, pair())
   await clickOn(band, EEVEE[0], w.clock)
   let pika = find((await rowsOf(band, 'menu')).lines, PIKA[0])
-  // The panel may cover it a moment: it walks on.
-  for (let i = 0; i < 40 && !pika; i++) {
-    await w.clock.advance(250)
+  // The panel may cover it, and awake they all stand still: close it, let them walk, and open Eevee's again.
+  for (let i = 0; i < 10 && !pika; i++) {
+    const { lines, hits } = await rowsOf(band, 'menu')
+    await band.pointer({ type: 'down', ...emptyCell(lines, hits), button: 'left', in: 'menu' })
+    for (let t = 0; t < WAKE_MS + 4000; t += 250) await w.clock.advance(250)
+    await clickOn(band, EEVEE[0], w.clock)
     pika = find((await rowsOf(band, 'menu')).lines, PIKA[0])
   }
+  expect(pika).not.toBeNull()
   await band.pointer({ type: 'down', x: pika?.x ?? 0, y: pika?.y ?? 0, button: 'left', in: 'menu' })
   expect(await menuText(band)).toContain('What will you do with PIKACHU?')
   const { lines, hits } = await rowsOf(band, 'menu')
@@ -324,6 +328,37 @@ test('ITEM gives a stone that evolves it, refuses one it cannot use, and takes w
   expect(w.saveNow().party.some(m => m.species === 'vaporeon')).toBe(true)
   // Told once: the animation's own toast says it, as for /pokemon give.
   expect(w.toasts.filter(t => /Eevee evolved into Vaporeon!/.test(t))).toHaveLength(1)
+})
+
+test('the Bag turns its pages with the band at one height, and no item shows on two pages', KIT, async ($, on) => {
+  const ids = ['fire-stone', 'water-stone', 'thunder-stone', 'leaf-stone', 'ice-stone', 'moon-stone', 'sun-stone']
+  const { w, band } = await setUp($ as never, on as never, pair({ bag: Object.fromEntries(ids.map(i => [i, 1])) }))
+  await clickOn(band, EEVEE[0], w.clock)
+  await choose(band, 'ITEM')
+  const seen: string[] = []
+  const heights = new Set<number>()
+  for (let page = 0; page < 4; page++) {
+    const { lines, hits } = await rowsOf(band, 'menu')
+    heights.add(lines.length)
+    const text = textOf(lines)
+    seen.push(
+      ...hits
+        .filter(h => typeof h.act === 'object' && h.act !== null && 'pick' in h.act)
+        .map(h =>
+          (text[h.y] ?? '')
+            .slice(h.x0, h.x1)
+            .replace(/[▸×\d]/g, '')
+            .trim(),
+        )
+        .filter(l => /Stone/.test(l)),
+    )
+    const next = hits.find(h => h.act === 'next')
+    if (!next || /◂ (\d+)\/\1 ▸/.test(text.join('\n'))) break
+    await band.pointer({ type: 'down', x: next.x0 + 1, y: next.y, button: 'left', in: 'menu' })
+  }
+  expect(heights.size).toBe(1)
+  expect(seen.length).toBe(new Set(seen).size)
+  expect(new Set(seen).size).toBe(ids.length)
 })
 
 test('EVOLVE stops and restarts evolving as /pokemon everstone does', KIT, async ($, on) => {

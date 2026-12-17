@@ -352,7 +352,7 @@ export const pet = (s: Status, actor: number): Status => ({
   fx: [...s.fx, { kind: 'heart', x: 0, y: 0, owner: actor, age: 0, life: HEART_LIFE }],
 })
 
-// The one whose menu is open stands still facing the viewer, ending any hop it was in.
+// Held (the band awake), each stands still facing the viewer, ending any hop it was in.
 const hold = (scene: Scene): Scene => ({
   ...scene,
   v: 0,
