@@ -696,7 +696,8 @@ test('an evolution screen that starts mid-turn closes the open menu', SLOW, asyn
 })
 
 test('a click on a dozing Pokémon wakes the party as any click does, and opens its menu', KIT, async ($, on) => {
-  const { w, band } = await setUp($ as never, on as never, pair())
+  // Eevee alone: asleep nobody moves, so another dozing in front of it would hide it for good.
+  const { w, band } = await setUp($ as never, on as never, { ...emptySave(), party: [member('eevee')] })
   expect(await cmd($, 'pokemon-play', 'sleep')).toBeDefined()
   await w.clock.advance(500)
   await wake(band)
