@@ -1,5 +1,5 @@
 // Wake on hover: in fullscreen the band is its pixel art between two one-row text strips that only listen for the
-// pointer; a pointer on a strip turns the whole band into clickable text, which goes back to pixel art 2 s after the
+// pointer; a pointer on a strip turns the whole band into clickable text, which goes back to pixel art WAKE_MS after the
 // last band event. A wild Pokémon that can be aimed at keeps today's click layer.
 import { expect, test } from 'claude-code/testing'
 
@@ -79,7 +79,7 @@ test(
 )
 
 test(
-  'a pointer move on a strip wakes the whole band as text, and it sleeps 2 s after the last band event',
+  'a pointer move on a strip wakes the whole band as text, and it sleeps WAKE_MS after the last band event',
   KIT,
   async ($, on) => {
     const w = await begin($, on, player())
@@ -100,9 +100,9 @@ test('a pointer move or a click on the awake band keeps it awake', KIT, async ($
   const band = await mountAt($, true)
   await band.post({ move: { x: 10, y: 0 } }, { in: 'edge1' })
   expect(await keys(band)).toContain('aim')
-  await w.clock.advance(1500)
+  await w.clock.advance(WAKE_MS - 500)
   await band.post({ move: { x: 4, y: 2 } }, { in: 'aim' })
-  await w.clock.advance(1500)
+  await w.clock.advance(WAKE_MS - 500)
   expect(await keys(band)).toContain('aim')
   await band.post({ x: 3, y: 1 }, { in: 'aim' })
   await w.clock.advance(WAKE_MS - 1)
@@ -178,9 +178,9 @@ test("a wild Pokémon out keeps today's aim path at its own rate, four times the
   }
   // Awake for hover only, kept awake through the count.
   let hover = 0
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 8; i++) {
     await band.post({ move: { x: 10, y: 0 } }, { in: 'edge0' })
-    hover += await redraws(1000)
+    hover += await redraws(500)
   }
   expect(await cmd($, 'pokemon-play', 'wild caterpie')).toMatch(/wanders by/)
   let isAiming = false

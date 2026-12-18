@@ -167,7 +167,7 @@ test('a click on your own Pokémon opens its menu; a click on empty band opens n
 })
 
 test(
-  'hovered, the whole party stands still where it is; 2 s after the pointer leaves, it walks on',
+  'hovered, the whole party stands still where it is; WAKE_MS after the pointer leaves, it walks on',
   KIT,
   async ($, on) => {
     const { w, band } = await setUp($ as never, on as never, pair())
@@ -605,12 +605,12 @@ test('with a wild Pokémon out a click throws a ball and opens no menu', KIT, as
   expect(await keys(band)).toEqual(['edge0', 'scene', 'edge1'])
 })
 
-test('a minute without input closes the menu, and the band sleeps 2 s later', SLOW, async ($, on) => {
+test('a minute without input closes the menu, and the band sleeps WAKE_MS later', SLOW, async ($, on) => {
   const { w, band } = await setUp($ as never, on as never, pair())
   await clickOn(band, EEVEE[0], w.clock)
   for (let t = 0; t < MENU_IDLE_MS - 1000; t += 1000) await w.clock.advance(1000)
   expect(await isMenuOpen(band)).toBe(true)
-  for (let t = 0; t < 2000; t += 250) await w.clock.advance(250)
+  for (let t = 0; t < 2000 && (await isMenuOpen(band)); t += 250) await w.clock.advance(250)
   expect(await isMenuOpen(band)).toBe(false)
   expect(await keys(band)).toContain('aim')
   for (let t = 0; t < WAKE_MS + 250; t += 250) await w.clock.advance(250)

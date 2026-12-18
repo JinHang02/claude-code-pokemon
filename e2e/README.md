@@ -30,7 +30,7 @@ What a test needs to know:
   cell is at pixel `x = box.x + (col - 0.5) * box.width / cols`, `y = box.y + (row - 0.5) * box.height / rows`, with `box`
   the bounding box of `.xterm-screen`.
 - The band draws pixel art until the pointer touches it. Move over the strip row above the scene (row 24, columns 70 and 71
-  alternating) and click within 2 s; the sprites walk, so try a few cells (rows 28-32) until "What will you do" shows.
+  alternating) and click within 1 s; the sprites walk, so try a few cells (rows 28-32) until "What will you do" shows.
 - Click at real speed: mouse down, about 110 ms, mouse up.
 - Keys reach an open menu only after a click inside its panel (a blank panel cell works), not straight after the click that
   opened it.

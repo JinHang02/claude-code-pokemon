@@ -3122,7 +3122,7 @@ async function clickBand($: EngineInterface, click: Click) {
 function closeMenu($: EngineInterface) {
   if (!menu) return
   menu = null
-  // Awake 2 s more, as after any band event, then back to the pixel art.
+  // Awake WAKE_MS more, as after any band event, then back to the pixel art.
   bandEventAt = clockMs ?? bandEventAt
   $.ui.invalidate('ui.render')
 }
