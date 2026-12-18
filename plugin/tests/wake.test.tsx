@@ -66,6 +66,7 @@ test(
   KIT,
   async ($, on) => {
     await begin($, on, player())
+    await cmd($, 'pokemon', 'party')
     const strips = (await layers(await mountAt($, true))).filter(n => /^edge/.test(n.props?.key ?? ''))
     expect(strips).toHaveLength(2)
     for (const strip of strips) {
