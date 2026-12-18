@@ -6,7 +6,7 @@ This file is the source of truth for what the plugin does. Every feature, fix an
 
 ## [Unreleased]
 
-## [1.11.0] - 2026-12-17
+## [1.11.0] - 2026-12-18
 
 ### Added: the party menu
 
